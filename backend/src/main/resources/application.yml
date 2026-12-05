@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: delve-query
+  datasource:
+    url: ${DELVEQ_DB_URL:jdbc:postgresql://localhost:5440/delveq}
+    username: ${DELVEQ_DB_USER:delveq}
+    password: ${DELVEQ_DB_PASSWORD:delveq}
+  flyway:
+    schemas: delveq
+    default-schema: delveq
+
+delveq:
+  active-datasource: delveq-ds-sample
+  statement-timeout: 30s
+  lock-timeout: 5s
+  datasources:
+    # map key = name written to every `datasource` column
+    delveq-ds-sample:
+      url: ${SAMPLE_DB_URL:jdbc:postgresql://localhost:5441/delveq-ds}
+      username: ${SAMPLE_DB_USER:delveq-ds}
+      password: ${SAMPLE_DB_PASSWORD:delveq-ds}
+      schemas: ["public"]   # empty = all non-system schemas

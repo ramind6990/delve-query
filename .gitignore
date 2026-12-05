@@ -1,0 +1,36 @@
+# Maven / build output
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# VS Code / Eclipse
+.vscode/
+.classpath
+.project
+.settings/
+.factorypath
+bin/
+
+# Logs
+*.log
+logs/
+
+# Local secrets and overrides
+.env
+.env.*
+application-local.yml
+application-local.yaml
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
