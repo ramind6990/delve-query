@@ -1,4 +1,4 @@
--- Sample target database for trying the harvest (re-runnable).
+-- Sample target database for trying the harvest (re-runnable). Needs a role allowed to reset table stats.
 -- Schema `public` is harvested; schema `crm` exists to check the schema filter and cross-schema FKs.
 
 DROP SCHEMA IF EXISTS crm CASCADE;
@@ -154,3 +154,89 @@ FROM (SELECT placed_at, status, total_cents FROM public.orders WHERE status NOT 
 GROUP BY 1, 2;
 
 CREATE UNIQUE INDEX monthly_revenue_month_status_idx ON public.monthly_revenue (month, status);
+
+-- ---------------------------------------------------------------- data (deterministic, for Stage 2 statistics)
+-- Known shapes to check against: customers.country_code DE 40 % / US 25 % / IR 15 % / FR 10 % / GB 5 % / NL 5 %;
+-- customers.deleted_at 97 % null; orders.status delivered 45 % / shipped 20 % / paid 15 % / pending 12 % /
+-- canceled 5 % / refunded 3 %; orders.payment_method 10 % null; orders.customer_id 2000 distinct in 30000 rows.
+-- Write patterns: customers and orders get updates, order_items and order_events are insert-only,
+-- products' counters are reset at the end (no writes since reset).
+INSERT INTO crm.sales_reps (full_name, region)
+SELECT 'Rep ' || i, (ARRAY['north', 'south', 'east', 'west'])[1 + i % 4] FROM generate_series(1, 8) i;
+
+INSERT INTO public.customers (email, full_name, phone, country_code, role, is_active, birth_date, credit_limit,
+                              tags, preferences, sales_rep_id, created_at)
+SELECT 'customer' || i || '@example.com',
+       'Customer ' || i,
+       CASE WHEN i % 2 = 0 THEN '+49 30 ' || lpad(i::text, 7, '0') END,
+       CASE WHEN i % 100 < 40 THEN 'DE' WHEN i % 100 < 65 THEN 'US' WHEN i % 100 < 80 THEN 'IR'
+            WHEN i % 100 < 90 THEN 'FR' WHEN i % 100 < 95 THEN 'GB' ELSE 'NL' END,
+       (CASE WHEN i % 50 = 0 THEN 'staff' WHEN i % 50 < 5 THEN 'reseller' ELSE 'customer' END)::public.user_role,
+       i % 20 <> 0,
+       CASE WHEN i % 10 <> 0 THEN date '1960-01-01' + (i * 7919 % 15000) END,
+       (i % 50) * 100.00,
+       CASE WHEN i % 3 = 0 THEN ARRAY['vip'] ELSE '{}' END,
+       jsonb_build_object('newsletter', i % 2 = 0),
+       CASE WHEN i % 10 < 7 THEN 1 + i % 8 END,
+       timestamptz '2024-01-01 00:00:00+00' + i * interval '12 hours'
+FROM generate_series(1, 2000) i;
+
+INSERT INTO public.products (sku, name, description, category, price_cents, currency, weight_kg, rating, stock,
+                             allowed_methods, attributes)
+SELECT 'SKU-' || lpad(i::text, 5, '0'),
+       'Product ' || i,
+       CASE WHEN i % 4 <> 0 THEN 'Description of product ' || i END,
+       (ARRAY['books', 'electronics', 'garden', 'toys'])[1 + i % 4],
+       199 + (i * 4999) % 99701,
+       CASE WHEN i % 10 < 7 THEN 'EUR' WHEN i % 10 < 9 THEN 'USD' ELSE 'GBP' END,
+       (i % 40) / 4.0,
+       (i % 11) / 2.0,
+       i % 100,
+       '{card,paypal}',
+       jsonb_build_object('color', (ARRAY['red', 'blue'])[1 + i % 2])
+FROM generate_series(1, 200) i;
+
+INSERT INTO public.orders (order_number, customer_id, status, payment_method, total_cents, discount_pct,
+                           shipping_address, client_ip, notes, expected_delivery, placed_at, shipped_at, local_cutoff)
+SELECT 'ORD-' || to_char(x.placed, 'YYYY') || '-' || lpad(i::text, 6, '0'),
+       1 + (i * 7919) % 2000,
+       x.status::public.order_status,
+       CASE WHEN i % 10 <> 0
+            THEN (ARRAY['card', 'card', 'card', 'paypal', 'paypal', 'bank_transfer', 'voucher'])[1 + i % 7]
+                 ::public.payment_method END,
+       500 + (i::bigint * 104729) % 50000,
+       CASE WHEN i % 10 = 0 THEN 10 ELSE 0 END,
+       jsonb_build_object('city', 'City ' || i % 50),
+       ('10.0.' || i % 256 || '.' || i % 200)::inet,
+       CASE WHEN i % 25 = 0 THEN 'Leave at the door' END,
+       interval '3 days',
+       x.placed,
+       CASE WHEN x.status IN ('shipped', 'delivered') THEN x.placed + interval '2 days' END,
+       time '17:00'
+FROM generate_series(1, 30000) i
+CROSS JOIN LATERAL (
+    SELECT timestamptz '2025-01-01 00:00:00+00' + i * interval '33 minutes' AS placed,
+           CASE WHEN i % 100 < 45 THEN 'delivered' WHEN i % 100 < 65 THEN 'shipped' WHEN i % 100 < 80 THEN 'paid'
+                WHEN i % 100 < 92 THEN 'pending' WHEN i % 100 < 97 THEN 'canceled' ELSE 'refunded' END AS status) x;
+
+INSERT INTO public.order_items (order_id, line_no, product_id, quantity, unit_price_cents, gift_wrap)
+SELECT o.id, l, 1 + (o.id * 31 + l * 13) % 200, 1 + (o.id + l) % 3, 199 + (o.id * l * 37) % 9800, (o.id + l) % 20 = 0
+FROM public.orders o
+CROSS JOIN LATERAL generate_series(1, 1 + o.id % 3) l;
+
+INSERT INTO public.order_events (order_id, event_type, payload, created_at)
+SELECT id, 'created', NULL, placed_at FROM public.orders
+UNION ALL
+SELECT id, 'paid', jsonb_build_object('method', payment_method), placed_at + interval '1 hour'
+FROM public.orders WHERE status NOT IN ('pending', 'canceled');
+
+UPDATE public.customers SET deleted_at = created_at + interval '30 days' WHERE id % 100 IN (7, 37, 77);
+UPDATE public.orders SET notes = 'Customer called' WHERE id % 500 = 0;
+
+REFRESH MATERIALIZED VIEW public.monthly_revenue;
+ANALYZE crm.sales_reps, public.customers, public.products, public.orders, public.order_items,
+        public.order_events, public.monthly_revenue;
+
+-- Flush this session's pending counters, then reset products' counters: "no writes since reset".
+SELECT pg_stat_force_next_flush();
+SELECT pg_stat_reset_single_table_counters('public.products'::regclass);

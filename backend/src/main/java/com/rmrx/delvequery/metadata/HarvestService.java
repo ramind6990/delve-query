@@ -28,7 +28,7 @@ public class HarvestService {
         for (HarvestStage stage : stages) {
             long start = System.currentTimeMillis();
             stage.run(ctx);
-            log.info("Stage '{}' on '{}' done in {} ms", stage.name(), name, System.currentTimeMillis() - start);
+            log.info("Stage '{}' on '{}' done in {} ms", stage.stage().key(), name, System.currentTimeMillis() - start);
         }
     }
 }

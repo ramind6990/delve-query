@@ -66,7 +66,7 @@ public class Databases implements DisposableBean {
         cfg.setPassword(target.password());
         cfg.setReadOnly(true);
         cfg.setMaximumPoolSize(2);
-        cfg.setConnectionInitSql("SET default_transaction_read_only = on; "
+        cfg.setConnectionInitSql("SET default_transaction_read_only = on; SET datestyle = ISO; SET timezone = 'UTC'; "
                 + "SET statement_timeout = " + props.statementTimeout().toMillis() + "; "
                 + "SET lock_timeout = " + props.lockTimeout().toMillis());
         HikariDataSource pool = new HikariDataSource(cfg);

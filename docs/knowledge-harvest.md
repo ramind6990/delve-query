@@ -25,11 +25,11 @@ v0.1 ran the LLM as one batched call per table. **v0.2 replaces it with a table 
 
 | Record | Fields |
 |---|---|
-| Fact | id · subject (table OID, or OID + attnum; name secondary) · field · value · source (`catalog` \| `human` \| `query` \| `data` \| `llm`) · confidence · status · evidence IDs · rationale (llm only) · run_id, written_at |
+| Fact | id · subject (table OID, or OID + attnum; name secondary) · field · value · confidence · status · evidence IDs · run_id, written_at. No source of its own: it ranks as the weakest source it cites |
 | Edge | id · child (OID, attnums) → parent (OID, attnums) or none · kind · cardinality · condition (polymorphic) · path (jsonb) · status · confidence (computed by code) · evidence · usage · note · rationale |
-| Evidence | id · type (`declared_fk`, `catalog`, `stats`, `query_join`, `view_join`, `inclusion`, `range_overlap`, `uniqueness`, `timestamp_order`, `naming_type`, `profile`, `llm_judgment`) · subject refs (stable IDs) · measured result · measured_at · input hash |
+| Evidence | id · type (`declared_fk`, `catalog`, `stats`, `query_join`, `view_join`, `inclusion`, `range_overlap`, `uniqueness`, `timestamp_order`, `naming_type`, `profile`, `llm_judgment`, `human_statement`) · source (`catalog` \| `human_statement` \| `history_query` \| `sample` \| `statistics` \| `llm`, fixed by type) · subject refs (stable IDs) · measured result (for `llm_judgment`: the judgment and its rationale) · measured_at · input hash |
 
-Precedence: **declared catalog > human > query-observed > data-inferred > LLM**. The agent can never overwrite or retire a declared or human fact; it can only flag it for review.
+Precedence: **`catalog` > `human_statement` > `history_query` > `sample` = `statistics` > `llm`**. A fact ranks as the weakest source it cites: every LLM fact cites its own `llm_judgment` evidence, every human fact a `human_statement`. The agent can never overwrite or retire a declared or human fact; it can only flag it for review.
 
 ## Step 1 · Edge inference (stage 5, deterministic)
 

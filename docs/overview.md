@@ -27,7 +27,7 @@ Sources: Design report v0.1, Metadata requirements v0.1, Harvesting pipeline v0.
 4. **Deterministic first, LLM last.** Cheap stages run first; the LLM reads facts, edges and values, never raw table data.
 5. **Identify by OID, not name.** Table OID and column `attnum` survive renames; the name is a secondary key (OIDs change on dump/restore).
 6. **Every write cites evidence**, by stable ID (table OID, OID + attnum, constraint OID).
-7. **Humans outrank automation.** Source precedence: declared catalog > human > query-observed > data-inferred > LLM.
+7. **Humans outrank automation.** Source precedence: `catalog` > `human_statement` > `history_query` > `sample` = `statistics` > `llm`; sources sit on evidence, and a fact ranks as the weakest source it cites.
 8. **PII rules are enforced by tools**, not by prompts.
 9. **Start simple.** One Postgres metadata database (pgvector + full-text / `pg_trgm`). Graph DB only if ever needed.
 
@@ -84,6 +84,7 @@ TARGET DB (read-only)          METADATA DB (Postgres + pgvector)          AGENT
 ## Detail documents
 
 - [metadata-collection.md](metadata-collection.md): reading tables, columns, constraints, FKs, indexes, statistics, query history and samples from the target DB.
+- [metadata/catalog.md](metadata/catalog.md), [metadata/statistics.md](metadata/statistics.md): stages 1 and 2 as built.
 - [knowledge-harvest.md](knowledge-harvest.md): turning collected metadata into edges, semantic facts, clusters and search documents.
 
 ## Open questions (this phase)

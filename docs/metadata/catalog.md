@@ -8,7 +8,7 @@ Stage 1 reads the structure of a target Postgres database from `pg_catalog` and 
 - **Every table has `datasource` and `schema_name`**, so "everything in schema X of datasource Y" is one filter on any table.
 - **Identity** is a surrogate `id` per row. Children point to parents by id (`ON DELETE CASCADE`). Natural unique keys use names.
 - **Skipped:** system schemas (`pg_*`, `information_schema`), schemas not listed in config, partition children (only the partitioned parent is kept), objects owned by extensions, and constraints cloned onto partitions.
-- **Evidence and fact tables** come with Stage 2.
+- **Evidence and fact tables** came with Stage 2: see [statistics.md](statistics.md).
 
 ## Configuration
 
@@ -61,7 +61,7 @@ Base package `com.rmrx.delvequery` (Spring Boot 4.1, Java 21, plain JDBC, Maven,
 | `persistence.Db` | One database: `query`, `update`, `batch`, `inTransaction`. Named params; array params are Java arrays. |
 | `persistence.Databases` | `app()`, `target(name)`, `active()`; builds and closes target pools; `APP_SCHEMA = "delveq"` |
 | `persistence.Rows` | Maps rows to records (`snake_case` columns to record components, SQL arrays to `String[]`) |
-| `metadata.HarvestStage` / `HarvestContext` | Stage contract and per-run inputs (datasource name, schemas, target `Db`, app `Db`) |
+| `metadata.HarvestStage` / `HarvestContext` | Stage contract (`stage()` returns a `Vocabulary.Stage`) and per-run inputs (datasource name, schemas, target `Db`, app `Db`) |
 | `metadata.HarvestService` | Runs all stages in `@Order` against the active datasource. The whole-harvest lock will go here. |
 | `api.HarvestController` | `POST /api/harvest` |
 | `metadata.catalog.CatalogStage` | Stage 1: read, then replace |
@@ -150,7 +150,6 @@ Against the sample target (schema filter `public`): 1 schema, 3 enums, 8 relatio
 ## Not yet done
 
 - **View SQL parsing** (joins and filters as evidence). It needs a Java Postgres parser and will be done together with query mining (Stage 3).
-- **Evidence and facts**, starting with Stage 2.
 - **Whole-harvest lock** (in `HarvestService`).
 - Domains, composite types, sequences, functions, triggers, EXCLUDE constraints, foreign tables.
 - Incremental refresh and drift (OID-based identity, input hashes).

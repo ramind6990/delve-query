@@ -10,6 +10,7 @@ import com.rmrx.delvequery.metadata.catalog.CatalogSnapshot.EnumType;
 import com.rmrx.delvequery.metadata.catalog.CatalogSnapshot.Index;
 import com.rmrx.delvequery.metadata.catalog.CatalogSnapshot.Relation;
 import com.rmrx.delvequery.metadata.catalog.CatalogSnapshot.Schema;
+import com.rmrx.delvequery.metadata.knowledge.Vocabulary.Stage;
 import com.rmrx.delvequery.persistence.Db;
 import com.rmrx.delvequery.persistence.Rows;
 import org.springframework.core.annotation.Order;
@@ -21,8 +22,8 @@ import org.springframework.stereotype.Component;
 public class CatalogStage implements HarvestStage {
 
     @Override
-    public String name() {
-        return "catalog";
+    public Stage stage() {
+        return Stage.CATALOG;
     }
 
     @Override
