@@ -60,14 +60,17 @@ To be designed with the agent. Levels (Kahn's algorithm) can only use declared e
 
 One run per table, started by a **work order** of type `harvest`. Before the call, code gathers the table and its columns: **structure from `catalog_*`** plus **structured facts and evidence with IDs**, never rendered cards, so the agent can cite them.
 
+The input is the **table packet**, as built: [metadata/packet.md](metadata/packet.md).
+
 | Part | Content |
 |---|---|
-| Header | type, table, run ID |
-| Table facts | current deterministic table facts with IDs, source, confidence |
-| Columns | full facts/profiles; compact form (name, type, key membership) for wide tables |
-| Edges | incoming and outgoing, with status, confidence, evidence |
-| Neighbours | **compact cards** of already-processed parents: grain, one-line description, key columns |
-| Required outputs | fields that must exist when the run ends |
+| Header | type, table, column count, wide flag (run ID later) |
+| Table | structure, table facts, indexes, multi-column CHECKs, sample |
+| Relationships | declared edges in and out, query joins and view joins seen from the table, views reading it |
+| Columns | one full block per column; compact blocks for wide tables (full block through a tool) |
+| Required outputs | fields that must exist when the run ends (later) |
+
+Table agents run **one at a time**; related tables are named in the relationships section, and a `get_card` tool (later) returns any table's card on request instead of pushing neighbour cards into the input.
 
 ### Column investigation
 

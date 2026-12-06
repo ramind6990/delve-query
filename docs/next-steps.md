@@ -1,6 +1,6 @@
 # Next steps
 
-Collection stages 1–4 are built and checked ([catalog](metadata/catalog.md), [statistics](metadata/statistics.md), [query mining](metadata/query-mining.md), [profiling](metadata/profiling.md)), and so are the deterministic parts before the agent: Stage 1b catalog evidence and facts ([catalog.md](metadata/catalog.md#stage-1b--catalog-evidence-and-facts-as-built)) and edges from declared FKs ([edges.md](metadata/edges.md)).
+Collection stages 1–4 are built and checked ([catalog](metadata/catalog.md), [statistics](metadata/statistics.md), [query mining](metadata/query-mining.md), [profiling](metadata/profiling.md)), and so are the deterministic parts before the agent: Stage 1b catalog evidence and facts ([catalog.md](metadata/catalog.md#stage-1b--catalog-evidence-and-facts-as-built)), edges from declared FKs ([edges.md](metadata/edges.md)), and the agent's input, the table packet ([packet.md](metadata/packet.md)).
 
 Next: the **table agent** of [knowledge-harvest.md](knowledge-harvest.md) (non-deterministic), then cluster naming and rendering the documents (deterministic).
 
@@ -12,8 +12,12 @@ Next: the **table agent** of [knowledge-harvest.md](knowledge-harvest.md) (non-d
 - **No investigator subagent.** The table agent resolves its columns itself, since it may need to see the other columns of the table.
 - **Scheduling (levels) and clustering are not done in code now.** The graph is incomplete until the agent runs. Clustering moves to the end: an agent gets every table's card and its edges and infers clusters (and possibly concepts).
 - **Questions to a human**: harvest will run from the UI, and the agent may ask the user about truly ambiguous cases.
+- **Table agents run one at a time.** No neighbour cards in the input; a `get_card(table)` tool will return a table's card (agent-written once processed, else deterministic).
+- **Wide tables** get compact column blocks plus one extra tool for a column's full block.
 
 ## Open issues
+
+- **Agent prompt must explain the packet notation.** The text form ([packet.md](metadata/packet.md#text-form-what-the-agent-reads)) is compact: the prompt needs a legend for ids (`f` / `e` / `g`), confidence in parentheses, `~` estimates, "none" lines vs missing lines, `values: hidden`, `st / calls` and share pairs, `N:1`, key positions, shape masks, join orientation, `links:`, and the compact lines of wide tables.
 
 - **Agent tools**: to be designed with the agent (name search, key lookup by type, inclusion tests, …).
 - **Human questions**: blocking `ask_user` or a non-blocking queue (answers become `human_statement` evidence). Not decided.
