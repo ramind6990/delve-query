@@ -5,21 +5,16 @@ Harvest turns the collected metadata (see [metadata-collection.md](metadata-coll
 ## Flow
 
 ```
-(collection, stages 1–4, per table, parallel)
-── barrier: global key index (PK/unique columns by type, with value ranges) ──
-1 Edge candidates (stage 5)          global
-    score evidence for every candidate column
-    code creates certain edges; the rest flagged "ambiguous"
-2 Scheduling
-    levels from known edges (Kahn's algorithm, cycles broken) · join-graph clustering
-3 Table agent (replaces v0.1 stage 6) per level, tables in parallel
-    work order + compact cards of processed parents
-    investigator subagent per ambiguous column -> set_edge
+(collection, stages 1–4 + 1b, per table)
+1 Declared edges (stage 5, deterministic)      declared FKs only
+2 Table agent (replaces v0.1 stage 6)           per table
+    work order: catalog structure + facts + evidence of the table and its columns
+    decides every column's role, investigates suspicious columns itself -> set_edge
     writes table and column facts
-4 Validation -> cluster naming -> render documents (stage 7)
+3 Validation -> clustering (agent over all table cards + edges) -> render documents (stage 7)
 ```
 
-v0.1 ran the LLM as one batched call per table. **v0.2 replaces it with a table agent** that explores the metadata store freely and writes facts and edges through validated tools. Free method, fixed outputs.
+v0.1 ran the LLM as one batched call per table. **v0.2 replaces it with a table agent** that explores the metadata store freely and writes facts and edges through validated tools. Free method, fixed outputs. Code does only what is certain; everything that needs judgement goes to the agent.
 
 ## Records
 
@@ -27,55 +22,43 @@ v0.1 ran the LLM as one batched call per table. **v0.2 replaces it with a table 
 |---|---|
 | Fact | id · subject (table OID, or OID + attnum; name secondary) · field · value · confidence · status · evidence IDs · run_id, written_at. No source of its own: it ranks as the weakest source it cites |
 | Edge | id · child (OID, attnums) → parent (OID, attnums) or none · kind · cardinality · condition (polymorphic) · path (jsonb) · status · confidence (computed by code) · evidence · usage · note · rationale |
-| Evidence | id · type (`declared_fk`, `catalog`, `stats`, `query_join`, `view_join`, `inclusion`, `range_overlap`, `uniqueness`, `timestamp_order`, `naming_type`, `profile`, `llm_judgment`, `human_statement`) · source (`catalog` \| `human_statement` \| `history_query` \| `sample` \| `statistics` \| `llm`, fixed by type) · subject refs (stable IDs) · measured result (for `llm_judgment`: the judgment and its rationale) · measured_at · input hash |
+| Evidence | id · type (`declared_fk`, `table_catalog`, `column_catalog`, `check_constraint`, `stats`, `query_join`, `view_join`, `inclusion`, `range_overlap`, `uniqueness`, `timestamp_order`, `naming_type`, `profile`, `llm_judgment`, `human_statement`) · source (`catalog` \| `human_statement` \| `history_query` \| `sample` \| `statistics` \| `llm`, fixed by type) · subject refs (stable IDs) · measured result (for `llm_judgment`: the judgment and its rationale) · measured_at · input hash |
 
 Precedence: **`catalog` > `human_statement` > `history_query` > `sample` = `statistics` > `llm`**. A fact ranks as the weakest source it cites: every LLM fact cites its own `llm_judgment` evidence, every human fact a `human_statement`. The agent can never overwrite or retire a declared or human fact; it can only flag it for review.
 
-## Step 1 · Edge inference (stage 5, deterministic)
+## Step 1 · Declared edges (stage 5, deterministic)
 
-Every relationship, declared or inferred, becomes one edge with its evidence.
+As built: [metadata/edges.md](metadata/edges.md).
 
-### Candidate generation
+- Every **declared FK** becomes one edge: kind `declared`, status `active`, confidence 1.0. The FK is assumed valid; `validated` (NOT VALID) stays on the `declared_fk` evidence for a later validation layer.
+- **Cardinality** is an edge attribute: N:1 unless the child columns hold a full key of the child → 1:1. Many-to-many = two N:1 edges through a bridge table.
+- **Query and view joins are not edges.** They are evidence (`query_join`, `view_join`) the agent receives: a join can be between two children of the same parent (`orders.customer_id = invoices.customer_id`), on non-key columns, or come from an ad-hoc query.
+- **No candidate generation in code.** The agent infers candidates itself; the tools it uses are designed with the agent.
 
-Testing every column against every key grows as n², so candidates are filtered first:
-
-1. Parent must be a **PK or unique** column.
-2. **Types must match** (uuid → uuid, bigint → bigint).
-3. **Name similarity ranks, never gates**: strip `_id`, `_ref`, `_uuid`, `_code`, match stem to table names (singular/plural). An unhinted uuid column is still tested against all uuid keys.
-4. **Statistics prune for free**: child range must fit inside parent range; child distinct count ≤ parent row count.
-5. Only the **top 3–5 candidates** per column get an **inclusion test** (~10k sampled child values, looked up via the parent's PK index).
-
-### Evidence strength
+What the agent decides later, with the evidence it gathers:
 
 | Evidence | Example | Strength |
 |---|---|---|
-| Declared FK | `orders.user_id REFERENCES users(id)` | Certain |
-| Observed in queries / views | app joins `orders.customer_ref = customers.uuid` 12k/day | Very strong |
+| Declared FK | `orders.user_id REFERENCES users(id)` | Certain (edge already exists) |
+| Observed in queries / views | app joins `orders.customer_ref = customers.uuid` 12k/day | Very strong, if one side is a full key |
 | Value inclusion | 9,998 of 10,000 sampled values found in parent | Strong, weighted by value distinctiveness |
 | Naming + type | `user_id bigint` ↔ `users.id bigint` | Weak alone, good combined |
 | LLM judgment | "owner_id probably refers to users" | Tie-breaker only |
 
-Decisions:
-
 - **Small integers match everything.** Values 1–40 are "included" in any table with 40+ rows. uuid ≈ proof; wide bigint range = strong; small int range = weak, needs naming or query evidence.
 - **Inclusion is a rate, not yes/no.** A few orphans (deleted parents) are normal.
-- **Cardinality** is an edge attribute: N:1 unless the child is unique (constraint, or distinct ≈ rows) → 1:1. Many-to-many = two N:1 edges through a bridge table.
 - **Special kinds** are modelled explicitly:
   - `polymorphic`: `commentable_type` + `commentable_id`, edge carries a condition (`type = 'Post'` → `posts`).
   - `jsonb`: reference inside JSON, edge carries a path (`metadata->>'order_id'`).
   - `external`: IDs into another system (Stripe, another service). No parent, a required note, never joined.
-- **Code creates** declared FKs and clear-cut inferred edges. Remaining candidate columns are flagged **ambiguous** for the agent.
 
 ## Step 2 · Scheduling
 
-- **Levels** via Kahn's algorithm on known edges: lookups and roots = level 0, their children = level 1, etc. Each level runs **in parallel**; a serial queue is too slow for hundreds of tables.
-- **Cycles** (`users` ↔ `orders` via `last_order_id`): when Kahn stalls, the table with more incoming edges goes first; the other side gets only the parent's deterministic packet.
-- **Clustering** on the join graph (deterministic) groups tables into `table_cluster`s. Named later by the LLM. Called "cluster" not "domain" to make clear it comes from join structure.
-- **One-directional order**: incoming edges never change a parent's semantic facts (grain, role, bridge flag, description come from its own columns and outgoing edges). "Referenced by" is added at render time, so parents are never revisited.
+To be designed with the agent. Levels (Kahn's algorithm) can only use declared edges before the agent runs, so they are a best-effort order: a child sees the compact cards of parents already processed, otherwise their deterministic packet. Incoming edges never change a parent's semantic facts (grain, role, bridge flag, description come from its own columns and outgoing edges); "referenced by" is added at render time, so parents are never revisited.
 
 ## Step 3 · Table agent
 
-One run per table, started by a **work order** of type `harvest`. The work order carries **structured facts with IDs**, never rendered cards, so the agent can cite them.
+One run per table, started by a **work order** of type `harvest`. Before the call, code gathers the table and its columns: **structure from `catalog_*`** plus **structured facts and evidence with IDs**, never rendered cards, so the agent can cite them.
 
 | Part | Content |
 |---|---|
@@ -86,24 +69,23 @@ One run per table, started by a **work order** of type `harvest`. The work order
 | Neighbours | **compact cards** of already-processed parents: grain, one-line description, key columns |
 | Required outputs | fields that must exist when the run ends |
 
-### Investigator subagent
+### Column investigation
 
-- Called by the table agent via `investigate_column` for **one ambiguous child column**.
-- Can read any table's packet or card, search names, run bounded tests, as far as needed (settling `amt_po_id` may take three tables).
-- **Never starts another table agent** (that caused cycles and repeated work in the first design).
-- Returns **only the edge decision**; its exploration stays out of the table agent's context.
-- Each investigation is owned by one child column, so no edge is investigated twice.
-- If the parent is not yet processed, it uses the parent's deterministic packet. Optional **defer once**: on low confidence, return `defer(parent)` and re-queue the child after it, at most once per table.
+- The table agent receives **every column with everything collected** (catalog, statistics, usage, profile, allowed values, PII) and decides each column's role. Most are plain columns.
+- When a column looks like a reference, the agent **investigates it itself** (no subagent): it can read any table's packet or card, search names, run bounded tests, as far as needed (settling `amt_po_id` may take three tables), and it sees the table's other columns (`*_type` next to `*_id`, amount next to currency).
+- It never starts another table agent.
+- If the parent is not yet processed, it uses the parent's deterministic packet.
+- Truly ambiguous cases can be put to a human (harvest runs from the UI); blocking question or queue is not decided yet.
 
 ### Tools
 
-| Kind | Tools |
-|---|---|
-| Read | `get_table_packet`, `get_card`, `get_edges`, `get_candidates`, `get_query_joins`, `get_usual_filters`, `get_view_joins`, `find_columns`, `find_tables`, `profile_column` (always safe), `sample_values` (only at `values` / `examples` exposure) |
-| Test | `inclusion_test`, `range_overlap`, `uniqueness_check`, `timestamp_order`. Bounded (sampled, timeout, read-only, replica); each stores an evidence record and returns its ID |
-| Write | `upsert_fact`, `set_edge`, `flag_for_review`, `investigate_column` (table agent only) |
+To be designed with the agent. Kinds:
 
-The investigator gets read, test and `set_edge`. The table agent gets everything.
+| Kind | Examples |
+|---|---|
+| Read | table packet / card, edges, query and view joins, usual filters, find tables / columns by name pattern, profile (always safe), sample values (only at `values` / `examples` exposure) |
+| Test | inclusion test of one candidate, range overlap, uniqueness, timestamp order. Bounded (sampled, timeout, read-only, replica, tagged `/* delveq harvest */`); each stores an evidence record and returns its ID |
+| Write | `upsert_fact`, `set_edge`, `flag_for_review` |
 
 **Write validation** (code, on every call): evidence non-empty and every cited ID exists; subject OID/attnum is live; field from the allowed vocabulary and value of the right type (roles and table types are enums); declared/human facts cannot be overwritten. Failures return a reason so the agent can retry.
 
@@ -127,7 +109,7 @@ set_edge(child = orders.client_uuid, parent = customers.uuid,
 | Level | Fields |
 |---|---|
 | Table | table_type · grain · description · synonyms · soft-delete marker (or none) · history/versioning pattern (or none) · tenant key (or none) · key_columns · bridge flag |
-| Every live column | role (with timestamp sub-role) · description · synonyms where meaningful · unit/currency for amounts · value aliases for categorical columns · edge decision for every join candidate |
+| Every live column | role (with timestamp sub-role) · description · synonyms where meaningful · unit/currency for amounts · value aliases for categorical columns · an edge for every reference role (foreign key, polymorphic id, external reference) |
 
 Key semantic decisions:
 
@@ -150,9 +132,10 @@ Other columns are listed compactly; the agent fetches details with tools, and va
 - No fact or edge references a dropped OID/attnum.
 - Every LLM fact and edge decision has evidence and a rationale.
 - Edge invariants hold.
+- No candidate list exists, so a code audit replaces it: a column with reference signals (`_id` / `_ref` name, uuid or prefixed-id format, used in query joins) but a non-reference role and no rationale is re-prompted, then flagged.
 - On failure: re-prompt with the missing list, **at most twice**, then flag for human review.
 
-**Cluster naming**: after all tables are processed, the LLM names each join-graph cluster (billing, auth, catalog…). Supports navigation cluster → table → column.
+**Clustering**: after all tables are processed, an agent gets every table's compact card (name, one-line description, grain, table type) and the edges, and groups tables into `table_cluster`s (billing, auth, catalog…) with a name and a rationale. The join graph alone is weak (hub tables connect everything, tables without edges end up alone), so schema, name prefixes and query co-usage can be given as hints. Large databases need one agent per hint group plus a merge pass. Business concepts that span tables ("active subscriber") would be a separate record type, not decided. Supports navigation cluster → table → column.
 
 **Render documents (stage 7, deterministic)**: generated from facts, never hand-edited.
 

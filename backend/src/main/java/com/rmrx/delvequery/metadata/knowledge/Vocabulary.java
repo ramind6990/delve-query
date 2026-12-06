@@ -22,7 +22,7 @@ public final class Vocabulary {
     }
 
     /** Harvest stage that wrote a row. */
-    public enum Stage implements Keyed { CATALOG, STATISTICS, QUERY_MINING, PROFILING }
+    public enum Stage implements Keyed { CATALOG, STATISTICS, QUERY_MINING, PROFILING, EDGES }
 
     /** Where evidence comes from. Lower rank wins; a fact ranks as the weakest source it cites. */
     public enum Source implements Keyed {
@@ -45,7 +45,9 @@ public final class Vocabulary {
         QUERY_SNAPSHOT(Source.HISTORY_QUERY), QUERY_TABLE_USAGE(Source.HISTORY_QUERY),
         QUERY_COLUMN_USAGE(Source.HISTORY_QUERY), QUERY_FILTER(Source.HISTORY_QUERY), QUERY_JOIN(Source.HISTORY_QUERY),
         VIEW_JOIN(Source.CATALOG), VIEW_FILTER(Source.CATALOG),
-        TABLE_SAMPLE(Source.SAMPLE), COLUMN_PROFILE(Source.SAMPLE);
+        TABLE_SAMPLE(Source.SAMPLE), COLUMN_PROFILE(Source.SAMPLE),
+        TABLE_CATALOG(Source.CATALOG), COLUMN_CATALOG(Source.CATALOG), CHECK_CONSTRAINT(Source.CATALOG),
+        DECLARED_FK(Source.CATALOG);
 
         private final Source source;
 
@@ -61,7 +63,8 @@ public final class Vocabulary {
     public enum FactField implements Keyed {
         ROW_COUNT, WRITE_PATTERN, NULL_FRACTION, DISTINCT_COUNT, CARDINALITY_CLASS, COMMON_VALUES, VALUE_RANGE,
         QUERY_ACTIVITY, USUAL_FILTERS, COLUMN_USAGE, VIEW_FILTERS,
-        PII, EXPOSURE, VALUE_FORMATS, SHAPE_MASKS, TEXT_LENGTH, NUMERIC_SHAPE, JSON_KEYS, ARRAY_ELEMENTS, EXAMPLE_VALUES
+        PII, EXPOSURE, VALUE_FORMATS, SHAPE_MASKS, TEXT_LENGTH, NUMERIC_SHAPE, JSON_KEYS, ARRAY_ELEMENTS, EXAMPLE_VALUES,
+        TABLE_KEYS, KEY_MEMBERSHIP, ALLOWED_VALUES, COMMENT
     }
 
     public enum FactStatus implements Keyed { ACTIVE, REJECTED, REVIEW }
@@ -119,6 +122,24 @@ public final class Vocabulary {
      */
     public enum Exposure implements Keyed { VALUES, EXAMPLES, SHAPE_ONLY }
 
+    /** Kind of a key of a table ({@link FactField#TABLE_KEYS}, {@link FactField#KEY_MEMBERSHIP}). */
+    public enum KeyKind implements Keyed { PRIMARY_KEY, UNIQUE }
+
+    /** What declares a key: a PRIMARY KEY / UNIQUE constraint, or a unique index with no constraint. */
+    public enum KeyOrigin implements Keyed { CONSTRAINT, INDEX }
+
+    /** Where {@link FactField#ALLOWED_VALUES} come from: enum labels, parsed CHECK lists, or both (intersected). */
+    public enum ValueSource implements Keyed { ENUM, CHECK, ENUM_CHECK }
+
+    /** Kind of an edge. Only declared FKs so far; inferred, polymorphic, jsonb and external come with the agent. */
+    public enum EdgeKind implements Keyed { DECLARED }
+
+    /** Status of an edge. More statuses (deprecated, rejected, unresolved, …) come with the agent. */
+    public enum EdgeStatus implements Keyed { ACTIVE }
+
+    /** Rows of the child per parent row: many (N:1) or at most one (1:1, the child columns hold a key). */
+    public enum Cardinality implements Keyed { MANY_TO_ONE, ONE_TO_ONE }
+
     /**
      * Every value above as a named SQL parameter of the same name ({@code :row_count} = {@code 'row_count'}),
      * so SQL refers to the vocabulary without repeating literals.
@@ -128,7 +149,9 @@ public final class Vocabulary {
                     FactStatus.values(), CardinalityClass.values(), WritePattern.values(),
                     StatementOrigin.values(), Command.values(), Clause.values(), Access.values(),
                     Predicate.values(), JoinType.values(), SampleMethod.values(), ValueKind.values(),
-                    ValueFormat.values(), PiiKind.values(), Exposure.values())
+                    ValueFormat.values(), PiiKind.values(), Exposure.values(), KeyKind.values(),
+                    KeyOrigin.values(), ValueSource.values(), EdgeKind.values(), EdgeStatus.values(),
+                    Cardinality.values())
             .flatMap(Arrays::stream)
             .map(Keyed::key)
             .distinct()

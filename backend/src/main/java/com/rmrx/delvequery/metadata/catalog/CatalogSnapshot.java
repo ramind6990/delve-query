@@ -34,11 +34,11 @@ public record CatalogSnapshot(
     public record Constraint(String datasource, String schemaName, String relationName, String constraintName,
                              String type, String[] columns, String definition,
                              String fkRefSchemaName, String fkRefRelationName, String[] fkRefColumns,
-                             String fkOnDelete) {
+                             String fkOnDelete, boolean validated) {
     }
 
     public record Index(String datasource, String schemaName, String relationName, String indexName,
                         String method, boolean isUnique, boolean isPrimary, String[] columns,
-                        String predicate, String definition) {
+                        String[] columnNames, boolean backsConstraint, String predicate, String definition) {
     }
 }

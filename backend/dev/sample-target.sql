@@ -8,6 +8,7 @@ CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 DROP SCHEMA IF EXISTS crm CASCADE;
 DROP MATERIALIZED VIEW IF EXISTS public.monthly_revenue;
 DROP VIEW IF EXISTS public.order_summary, public.active_customers;
+DROP TABLE IF EXISTS public.cat_profiles, public.cat_cases, public.cat_heads;  -- catalog cases use the enums
 DROP TABLE IF EXISTS public.order_events, public.order_items, public.orders, public.products, public.customers CASCADE;
 DROP TYPE IF EXISTS public.order_status, public.payment_method, public.user_role;
 
@@ -354,3 +355,51 @@ DROP TABLE IF EXISTS public."Profile Odd";
 CREATE TABLE public."Profile Odd" ("Mixed Case" text, "quo""te" int, s text, key text);
 INSERT INTO public."Profile Odd" SELECT 'v' || i % 3, i, 'x' || i % 2, 'k' FROM generate_series(1, 50) i;
 ANALYZE public."Profile Odd";
+
+-- ---------------------------------------------------------------- catalog cases (Stage 1b, edges)
+-- Checked by dev/catalog-checks.sql and dev/edge-checks.sql (dropped at the top: they use the enums).
+
+-- Composite primary key, referenced by a composite FK.
+CREATE TABLE public.cat_heads (
+    region text NOT NULL,
+    code   int  NOT NULL,
+    PRIMARY KEY (region, code)
+);
+
+CREATE TABLE public.cat_cases (
+    id          int PRIMARY KEY,
+    ext_code    text NOT NULL,                       -- unique index, no constraint: a key
+    slug        text,                                -- partial unique index: a conditional key
+    level       text CHECK (level = 'low' OR level = 'mid' OR level = 'high'),  -- OR chain
+    status      public.order_status CHECK (status <> 'refunded'),               -- enum + non-list CHECK
+    phase       public.order_status CHECK (phase IN ('pending', 'paid')),       -- enum + list CHECK
+    tier        text,                                -- NOT VALID list CHECK: no allowed_values
+    head_region text,
+    head_code   int,
+    customer_id bigint,                              -- NOT VALID FK (an orphan exists)
+    parent_id   int REFERENCES public.cat_cases (id),  -- self reference
+    CONSTRAINT cat_cases_head_fk FOREIGN KEY (head_region, head_code) REFERENCES public.cat_heads (region, code)
+);
+COMMENT ON COLUMN public.cat_cases.ext_code IS 'Code in the partner system';
+
+CREATE UNIQUE INDEX cat_cases_ext_code_idx ON public.cat_cases (ext_code);
+CREATE UNIQUE INDEX cat_cases_slug_live_idx ON public.cat_cases (slug) WHERE slug IS NOT NULL;
+
+-- 1:1: the FK column is the child's primary key.
+CREATE TABLE public.cat_profiles (
+    case_id int PRIMARY KEY REFERENCES public.cat_cases (id),
+    bio     text
+);
+
+INSERT INTO public.cat_heads SELECT (ARRAY['eu', 'us'])[1 + i % 2], i FROM generate_series(1, 10) i;
+INSERT INTO public.cat_cases
+SELECT i, 'X-' || i, CASE WHEN i % 2 = 0 THEN 's' || i END, (ARRAY['low', 'mid', 'high'])[1 + i % 3],
+       'paid', 'pending', CASE WHEN i = 1 THEN 'legacy' ELSE 'gold' END,
+       (ARRAY['eu', 'us'])[1 + (i % 10 + 1) % 2], i % 10 + 1, CASE WHEN i = 1 THEN 999999 ELSE i END,
+       CASE WHEN i > 1 THEN 1 END
+FROM generate_series(1, 20) i;
+INSERT INTO public.cat_profiles SELECT i, 'Bio ' || i FROM generate_series(1, 10) i;
+
+ALTER TABLE public.cat_cases ADD CONSTRAINT cat_cases_tier_check CHECK (tier IN ('gold', 'silver')) NOT VALID;
+ALTER TABLE public.cat_cases ADD CONSTRAINT cat_cases_customer_fk
+    FOREIGN KEY (customer_id) REFERENCES public.customers (id) NOT VALID;

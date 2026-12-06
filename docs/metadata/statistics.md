@@ -102,6 +102,5 @@ Known limits: `write_pattern` on a materialized view reflects its refreshes, not
 
 ## Not yet done
 
-- Catalog-derived facts (`allowed_values` from enums and CHECKs, `key_membership`) with thin `catalog` evidence; CHECK parsing waits for the SQL parser of Stage 3.
 - Real PII detection and exposure levels: done in Stage 4 ([profiling.md](profiling.md)). This stage shares its patterns and name hints for the MCV guard; names and addresses in plain values are not detected by either.
 - Liveness from two snapshots (needs incremental refresh).

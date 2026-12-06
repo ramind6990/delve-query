@@ -49,18 +49,18 @@ public final class CatalogStoreQueries {
     /** {@code fk_ref_relation_id} stays null when the referenced table is outside the collected schemas. */
     public static final String INSERT_CONSTRAINT = "INSERT INTO " + CONSTRAINT + """
              (relation_id, datasource, schema_name, relation_name, constraint_name, type, columns, definition,
-              fk_ref_relation_id, fk_ref_schema_name, fk_ref_relation_name, fk_ref_columns, fk_on_delete)
+              fk_ref_relation_id, fk_ref_schema_name, fk_ref_relation_name, fk_ref_columns, fk_on_delete, validated)
             VALUES (%s, :datasource, :schemaName, :relationName, :constraintName, :type, :columns, :definition,
                     (SELECT id FROM %s WHERE datasource = :datasource
                                          AND schema_name = :fkRefSchemaName AND relation_name = :fkRefRelationName),
-                    :fkRefSchemaName, :fkRefRelationName, :fkRefColumns, :fkOnDelete)
+                    :fkRefSchemaName, :fkRefRelationName, :fkRefColumns, :fkOnDelete, :validated)
             """.formatted(RELATION_ID, RELATION);
 
     public static final String INSERT_INDEX = "INSERT INTO " + INDEX + """
              (relation_id, datasource, schema_name, relation_name, index_name, method, is_unique, is_primary,
-              columns, predicate, definition)
+              columns, column_names, backs_constraint, predicate, definition)
             VALUES (%s, :datasource, :schemaName, :relationName, :indexName, :method, :isUnique, :isPrimary,
-                    :columns, :predicate, :definition)
+                    :columns, :columnNames, :backsConstraint, :predicate, :definition)
             """.formatted(RELATION_ID);
 
     private CatalogStoreQueries() {

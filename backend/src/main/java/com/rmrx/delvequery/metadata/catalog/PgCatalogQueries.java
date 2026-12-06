@@ -103,7 +103,8 @@ public final class PgCatalogQueries {
                    CASE WHEN con.contype = 'f' THEN
                        CASE con.confdeltype WHEN 'a' THEN 'no_action' WHEN 'r' THEN 'restrict'
                                             WHEN 'c' THEN 'cascade' WHEN 'n' THEN 'set_null'
-                                            ELSE 'set_default' END END AS fk_on_delete
+                                            ELSE 'set_default' END END AS fk_on_delete,
+                   con.convalidated AS validated
             FROM pg_constraint con
             JOIN pg_class c ON c.oid = con.conrelid
             JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -117,7 +118,9 @@ public final class PgCatalogQueries {
     /**
      * {@code columns} holds key columns in order; expression parts appear as their text.
      * Non-default ordering is appended ({@code indoption} bit 1 = DESC, bit 2 = NULLS FIRST),
-     * e.g. {@code price_cents DESC}, {@code created_at DESC NULLS LAST}.
+     * e.g. {@code price_cents DESC}, {@code created_at DESC NULLS LAST}. {@code column_names} holds the plain
+     * column name per key part (null for an expression part); {@code backs_constraint} marks the index of a
+     * PRIMARY KEY or UNIQUE constraint.
      */
     public static final String INDEXES = """
             SELECT CAST(:datasource AS text) AS datasource, n.nspname AS schema_name, c.relname AS relation_name,
@@ -131,6 +134,14 @@ public final class PgCatalogQueries {
                               LATERAL (SELECT i.indoption[k.ord - 1] & 1 = 1 AS descending,
                                               i.indoption[k.ord - 1] & 2 = 2 AS nulls_first) o
                          ORDER BY k.ord) AS columns,
+                   ARRAY(SELECT a.attname::text
+                         FROM generate_series(1, i.indnkeyatts) k(ord)
+                         LEFT JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[k.ord - 1]
+                                                 AND i.indkey[k.ord - 1] <> 0
+                         ORDER BY k.ord) AS column_names,
+                   EXISTS (SELECT 1 FROM pg_constraint pc
+                           WHERE pc.conindid = i.indexrelid AND pc.conrelid = i.indrelid
+                             AND pc.contype IN ('p', 'u')) AS backs_constraint,
                    pg_get_expr(i.indpred, i.indrelid, true) AS predicate,
                    pg_get_indexdef(i.indexrelid) AS definition
             FROM pg_index i

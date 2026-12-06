@@ -38,10 +38,10 @@ Free and exact.
 Decisions:
 
 - **Type details matter**: `timestamp` vs `timestamptz`, `numeric(12,2)` vs `integer`, `jsonb`, arrays, enums all change meaning.
-- **CHECK constraints are free categorical values**: `CHECK (status IN ('active','canceled'))` needs no sampling.
+- **CHECK constraints are free categorical values**: `CHECK (status IN ('active','canceled'))` needs no sampling. Value lists are parsed with JSqlParser (Stage 1b).
 - **Views are business logic someone already wrote.** `active_customers` is a definition. View SQL is parsed in Stage 3 (same parser as query mining) and its joins become `view_join` evidence, its filters become facts.
-- **Key membership** per column (`primary_key`, `unique_key`, `none` + the full key, e.g. "part of `UNIQUE(user_id, day)`") is recorded here. It is the column-side view of grain.
-- **Declared FKs** are recorded as `declared_fk` evidence (with constraint OID). Turning them into edges happens in harvest stage 5.
+- **Key membership** per column (`primary_key`, `unique`, none + the full key, e.g. "part of `UNIQUE(user_id, day)`") is recorded here. It is the column-side view of grain. Unique indexes without a constraint count as keys; partial ones keep their predicate.
+- **Declared FKs** are recorded as `declared_fk` evidence. Turning them into edges happens in harvest stage 5 ([metadata/edges.md](metadata/edges.md)).
 - Existing `COMMENT ON` text is rare but the most direct statement of intent; it is kept as a fact to feed descriptions.
 
 ## Stage 2 · Statistics
@@ -53,7 +53,7 @@ Cheap and approximate. Postgres has already profiled every column.
 | Estimated row count | `pg_class.reltuples` | know a table is large before scanning; plausibility checks |
 | Null fraction, distinct count | `pg_stats.null_frac`, `n_distinct` | cardinality class; `n_distinct < 0` = fraction of rows, `-1` = every row distinct (a key) |
 | Most-common values + frequencies | `pg_stats.most_common_vals/freqs` | categorical values without sampling |
-| Min/max range | `pg_stats.histogram_bounds` | date ranges; reused in stage 5 to prune join candidates |
+| Min/max range | `pg_stats.histogram_bounds` | date ranges; evidence for the agent when it tests join candidates |
 | Write activity | `pg_stat_user_tables.n_tup_ins/upd/del`, `n_live_tup`, `last_autoanalyze` | liveness |
 
 Decisions:
@@ -76,7 +76,7 @@ Decisions and limits:
 
 - **Constants are normalized** (`status = 'succeeded'` becomes `status = $1`). Mining gives **structure, not values**. Values come from enums, CHECKs, MCVs and profiling.
 - **Filters define the default population**: which rows the business counts as real (soft deletes, tenant scoping, status filters). `tenant_id = ?` on 100% of queries means multi-tenant.
-- Observed joins are stored as `query_join` evidence; they become edges in harvest stage 5.
+- Observed joins are stored as `query_join` evidence. They are **not** turned into edges by code: the agent weighs them (sibling joins, non-key joins and ad-hoc queries look the same).
 - `pg_stat_activity` misses short queries and truncates text: a bonus source at most.
 
 ## Stage 4 · Profiling (sampling)
@@ -112,6 +112,6 @@ Per table: object kind, partitioning, PK/unique constraints, estimated row count
 
 Per column: data type, nullability/default/generated, constraints, key membership, comment, statistics, cardinality class, allowed values (enum/CHECK), categorical values with frequencies, format, shape masks, length stats, unit hints, JSONB keys, external-ID hint, PII flag, exposure level, usage, indexed (and leading column).
 
-Global evidence for stage 5: declared FKs, query joins, view joins, value ranges.
+Global evidence for edges: declared FKs (edges in stage 5), and for the agent query joins, view joins, value ranges.
 
 Everything semantic (grain, roles, descriptions, synonyms, edges, clusters, aliases) is **not** decided here; it is built in [knowledge-harvest.md](knowledge-harvest.md).
