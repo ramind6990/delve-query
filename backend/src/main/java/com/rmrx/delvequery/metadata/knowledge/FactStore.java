@@ -36,6 +36,11 @@ public final class FactStore {
                     CAST(:result AS jsonb))
             """.formatted(RELATION, COLUMN);
 
+    /** Head of an {@code INSERT … SELECT} into {@code evidence}; the select supplies these columns in order. */
+    public static final String INSERT_EVIDENCE_ROWS = "INSERT INTO " + EVIDENCE + """
+             (relation_id, column_id, datasource, schema_name, relation_name, column_name, stage, type, source, result)
+            """;
+
     /** Head of an {@code INSERT … SELECT} into {@code fact}; the select supplies these columns in order. */
     public static final String INSERT_FACT = "INSERT INTO " + FACT + """
              (relation_id, column_id, datasource, schema_name, relation_name, column_name,

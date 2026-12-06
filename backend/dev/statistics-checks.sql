@@ -11,15 +11,15 @@ SELECT * FROM (VALUES
                  WHERE NOT EXISTS (SELECT 1 FROM delveq.evidence e WHERE e.id = i))),
     ('a fact cites evidence of its own relation only',
      NOT EXISTS (SELECT 1 FROM delveq.fact x, unnest(x.evidence_ids) i JOIN delveq.evidence e ON e.id = i
-                 WHERE e.relation_id IS DISTINCT FROM x.relation_id)),
+                 WHERE x.stage = 'statistics' AND e.relation_id IS DISTINCT FROM x.relation_id)),
     ('one fact per subject and field',
      NOT EXISTS (SELECT 1 FROM delveq.fact GROUP BY relation_id, column_id, stage, field HAVING count(*) > 1)),
     ('every non-view relation has table_stats',
      NOT EXISTS (SELECT 1 FROM delveq.catalog_relation r WHERE r.kind <> 'view' AND NOT EXISTS
                  (SELECT 1 FROM delveq.evidence e WHERE e.relation_id = r.id AND e.type = 'table_stats'))),
     ('every evidence subject resolved',
-     NOT EXISTS (SELECT 1 FROM delveq.evidence
-                 WHERE relation_id IS NULL OR (column_name IS NOT NULL AND column_id IS NULL))),
+     NOT EXISTS (SELECT 1 FROM delveq.evidence WHERE stage = 'statistics'
+                 AND (relation_id IS NULL OR (column_name IS NOT NULL AND column_id IS NULL)))),
     ('common_values only on low columns',
      NOT EXISTS (SELECT 1 FROM delveq.fact c WHERE c.field = 'common_values' AND NOT EXISTS
                  (SELECT 1 FROM delveq.fact k WHERE k.column_id = c.column_id

@@ -97,7 +97,7 @@ Enum values are allowed values for free, with no sampling needed.
 | `kind` | `table` / `partitioned_table` / `view` / `materialized_view` |
 | `partition_key` | e.g. `RANGE (created_at)`; partitioned tables only |
 | `comment` | `COMMENT ON TABLE/VIEW` |
-| `view_definition` | `pg_get_viewdef()`; views and matviews only, not parsed yet |
+| `view_definition` | `pg_get_viewdef()`; views and matviews only, parsed in Stage 3 ([query-mining.md](query-mining.md)) |
 
 ### `catalog_column`
 | column | meaning |
@@ -149,7 +149,6 @@ Against the sample target (schema filter `public`): 1 schema, 3 enums, 8 relatio
 
 ## Not yet done
 
-- **View SQL parsing** (joins and filters as evidence). It needs a Java Postgres parser and will be done together with query mining (Stage 3).
 - **Whole-harvest lock** (in `HarvestService`).
 - Domains, composite types, sequences, functions, triggers, EXCLUDE constraints, foreign tables.
 - Incremental refresh and drift (OID-based identity, input hashes).

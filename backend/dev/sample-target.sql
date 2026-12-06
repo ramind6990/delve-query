@@ -1,5 +1,9 @@
 -- Sample target database for trying the harvest (re-runnable). Needs a role allowed to reset table stats.
 -- Schema `public` is harvested; schema `crm` exists to check the schema filter and cross-schema FKs.
+-- The server needs shared_preload_libraries = 'pg_stat_statements' (Stage 3); dev/query-workload.sql then
+-- fills it with a known mix of statements.
+
+CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 
 DROP SCHEMA IF EXISTS crm CASCADE;
 DROP MATERIALIZED VIEW IF EXISTS public.monthly_revenue;

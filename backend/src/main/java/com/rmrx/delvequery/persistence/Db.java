@@ -44,6 +44,11 @@ public final class Db {
         return jdbc.sql(sql).params(params).update();
     }
 
+    /** Runs an {@code INSERT … RETURNING id} with one row's record components / getters bound by name. */
+    public long insertReturningId(String sql, Object row) {
+        return jdbc.sql(sql).paramSource(row).query(Long.class).single();
+    }
+
     /** Runs {@code sql} once per row; each row's record components / getters bind by name. */
     public void batch(String sql, List<?> rows) {
         if (rows.isEmpty()) {

@@ -39,7 +39,7 @@ Decisions:
 
 - **Type details matter**: `timestamp` vs `timestamptz`, `numeric(12,2)` vs `integer`, `jsonb`, arrays, enums all change meaning.
 - **CHECK constraints are free categorical values**: `CHECK (status IN ('active','canceled'))` needs no sampling.
-- **Views are business logic someone already wrote.** `active_customers` is a definition. View SQL is parsed with the real Postgres parser (`libpg_query` / `pglast`) and its joins become `view_join` evidence, its filters become facts.
+- **Views are business logic someone already wrote.** `active_customers` is a definition. View SQL is parsed in Stage 3 (same parser as query mining) and its joins become `view_join` evidence, its filters become facts.
 - **Key membership** per column (`primary_key`, `unique_key`, `none` + the full key, e.g. "part of `UNIQUE(user_id, day)`") is recorded here. It is the column-side view of grain.
 - **Declared FKs** are recorded as `declared_fk` evidence (with constraint OID). Turning them into edges happens in harvest stage 5.
 - Existing `COMMENT ON` text is rare but the most direct statement of intent; it is kept as a fact to feed descriptions.
@@ -64,10 +64,10 @@ Decisions:
 
 ## Stage 3 · Query mining (SQL history)
 
-Optional: skipped if `pg_stat_statements` is off. Cheap and strong when available.
+Cheap and strong. `pg_stat_statements` is a prerequisite, checked before the harvest starts. As built: [metadata/query-mining.md](metadata/query-mining.md).
 
-- Read `queryid, query, calls, total_exec_time` and store the **snapshot**. Call counts weight every pattern.
-- Parse each query with **`libpg_query` / `pglast`, never regex**.
+- Read `queryid, query, calls, total_exec_time` and store the **snapshot**. Call counts weight every pattern; only completed executions are counted.
+- Parse each query with a real SQL parser (**JSqlParser**, in Java), never regex. Postgres offers no SQL-callable parser, and `EXPLAIN` shows the plan, not the query.
 - Extract per query: **join pairs** (`orders.customer_ref = customers.uuid`), **filtered columns**, `IS NULL` / `IS NOT NULL` predicates, `GROUP BY` columns.
 - Aggregate per table into **usual filters with their share**, e.g. `users: deleted_at IS NULL (97%), tenant_id = ? (100%)`.
 - Per-column **usage**: how often it is filtered, joined or grouped on.

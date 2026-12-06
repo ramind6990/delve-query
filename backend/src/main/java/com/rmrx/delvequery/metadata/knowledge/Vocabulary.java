@@ -22,7 +22,7 @@ public final class Vocabulary {
     }
 
     /** Harvest stage that wrote a row. */
-    public enum Stage implements Keyed { CATALOG, STATISTICS }
+    public enum Stage implements Keyed { CATALOG, STATISTICS, QUERY_MINING }
 
     /** Where evidence comes from. Lower rank wins; a fact ranks as the weakest source it cites. */
     public enum Source implements Keyed {
@@ -41,7 +41,10 @@ public final class Vocabulary {
 
     /** Kind of evidence; each kind has exactly one source. */
     public enum EvidenceType implements Keyed {
-        TABLE_STATS(Source.STATISTICS), COLUMN_STATS(Source.STATISTICS);
+        TABLE_STATS(Source.STATISTICS), COLUMN_STATS(Source.STATISTICS),
+        QUERY_SNAPSHOT(Source.HISTORY_QUERY), QUERY_TABLE_USAGE(Source.HISTORY_QUERY),
+        QUERY_COLUMN_USAGE(Source.HISTORY_QUERY), QUERY_FILTER(Source.HISTORY_QUERY), QUERY_JOIN(Source.HISTORY_QUERY),
+        VIEW_JOIN(Source.CATALOG), VIEW_FILTER(Source.CATALOG);
 
         private final Source source;
 
@@ -55,7 +58,8 @@ public final class Vocabulary {
     }
 
     public enum FactField implements Keyed {
-        ROW_COUNT, WRITE_PATTERN, NULL_FRACTION, DISTINCT_COUNT, CARDINALITY_CLASS, COMMON_VALUES, VALUE_RANGE
+        ROW_COUNT, WRITE_PATTERN, NULL_FRACTION, DISTINCT_COUNT, CARDINALITY_CLASS, COMMON_VALUES, VALUE_RANGE,
+        QUERY_ACTIVITY, USUAL_FILTERS, COLUMN_USAGE, VIEW_FILTERS
     }
 
     public enum FactStatus implements Keyed { ACTIVE, REJECTED, REVIEW }
@@ -66,13 +70,38 @@ public final class Vocabulary {
     /** Value of {@link FactField#WRITE_PATTERN}. */
     public enum WritePattern implements Keyed { APPEND_ONLY, UPDATED, NO_WRITES, UNKNOWN }
 
+    /** Where a mined statement comes from: {@code pg_stat_statements} or a view definition. */
+    public enum StatementOrigin implements Keyed { HISTORY, VIEW }
+
+    /** Kind of a mined statement. */
+    public enum Command implements Keyed { SELECT, INSERT, UPDATE, DELETE, MERGE, OTHER }
+
+    /** Where a mined statement uses a relation or column. */
+    public enum Clause implements Keyed { RELATION, FILTER, JOIN, GROUP_BY, ORDER_BY }
+
+    /** How a statement uses a relation: read (FROM, JOIN, USING) or write (INSERT/UPDATE/DELETE/MERGE target). */
+    public enum Access implements Keyed { READ, WRITE }
+
+    /** Shape of a filter on one column; values are never kept (they arrive normalized as {@code $n}). */
+    public enum Predicate implements Keyed {
+        EQ, NE, IN, NOT_IN, RANGE, LIKE, IS_NULL, IS_NOT_NULL, IS_TRUE, IS_FALSE, OTHER
+    }
+
+    /**
+     * Kind of an observed join. {@code SEMI} / {@code ANTI}: {@code [NOT] EXISTS} or {@code [NOT] IN} a subquery;
+     * a correlated scalar subquery counts as {@code LEFT}.
+     */
+    public enum JoinType implements Keyed { INNER, LEFT, RIGHT, FULL, SEMI, ANTI }
+
     /**
      * Every value above as a named SQL parameter of the same name ({@code :row_count} = {@code 'row_count'}),
      * so SQL refers to the vocabulary without repeating literals.
      */
     public static final Map<String, String> PARAMS = Stream.<Keyed[]>of(
                     Stage.values(), Source.values(), EvidenceType.values(), FactField.values(),
-                    FactStatus.values(), CardinalityClass.values(), WritePattern.values())
+                    FactStatus.values(), CardinalityClass.values(), WritePattern.values(),
+                    StatementOrigin.values(), Command.values(), Clause.values(), Access.values(),
+                    Predicate.values(), JoinType.values())
             .flatMap(Arrays::stream)
             .map(Keyed::key)
             .distinct()
