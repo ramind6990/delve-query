@@ -15,7 +15,7 @@ Stage 3 reads what the application actually runs (`pg_stat_statements`) and what
 
 | Read | From | Notes |
 |---|---|---|
-| Statements | `pg_stat_statements` of the current database, `calls > 0`, readable text | grouped by `queryid` (it repeats per user and top-level flag): `sum(calls)`, `sum(total_exec_time)`, `sum(rows)` |
+| Statements | `pg_stat_statements` of the current database, `calls > 0`, readable text, not tagged `/* delveq harvest */` (our own profiling queries) | grouped by `queryid` (it repeats per user and top-level flag): `sum(calls)`, `sum(total_exec_time)`, `sum(rows)` |
 | Counter window | `pg_stat_statements_info.stats_reset`, `dealloc` | evicted entries since the reset |
 | View SQL | `catalog_relation.view_definition` (views and materialized views) | no target read |
 

@@ -22,6 +22,12 @@ public class Databases implements DisposableBean {
     /** Schema holding all our tables in the application database. */
     public static final String APP_SCHEMA = "delveq";
 
+    /**
+     * Leading comment of every query we run on a target's own tables (profiling samples). {@code pg_stat_statements}
+     * keeps it, so query mining can leave the harvest's own statements out of the observed workload.
+     */
+    public static final String HARVEST_TAG = "/* delveq harvest */";
+
     private final DelveqProperties props;
     private final Db app;
     private final Map<String, Db> targets = new ConcurrentHashMap<>();
@@ -66,7 +72,10 @@ public class Databases implements DisposableBean {
         cfg.setPassword(target.password());
         cfg.setReadOnly(true);
         cfg.setMaximumPoolSize(2);
+        // jit off: our queries are short, and compiling a large profiling query costs seconds per relation.
+        // work_mem: profiling groups ~100k JSON values per relation; the 4MB default spills them to disk.
         cfg.setConnectionInitSql("SET default_transaction_read_only = on; SET datestyle = ISO; SET timezone = 'UTC'; "
+                + "SET jit = off; SET work_mem = '64MB'; "
                 + "SET statement_timeout = " + props.statementTimeout().toMillis() + "; "
                 + "SET lock_timeout = " + props.lockTimeout().toMillis());
         HikariDataSource pool = new HikariDataSource(cfg);

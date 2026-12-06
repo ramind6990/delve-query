@@ -244,3 +244,113 @@ ANALYZE crm.sales_reps, public.customers, public.products, public.orders, public
 -- Flush this session's pending counters, then reset products' counters: "no writes since reset".
 SELECT pg_stat_force_next_flush();
 SELECT pg_stat_reset_single_table_counters('public.products'::regclass);
+
+-- ---------------------------------------------------------------- profiling cases (Stage 4)
+-- One column per case, checked by dev/profiling-checks.sql. Names avoid PII hints unless the hint is the case.
+DROP MATERIALIZED VIEW IF EXISTS public.profile_pending;
+DROP TABLE IF EXISTS public.profile_cases, public.profile_wide, public.profile_empty, public.profile_unanalyzed;
+
+CREATE TABLE public.profile_cases (
+    id                 int PRIMARY KEY,
+    stripe_customer_id text,           -- prefixed external id: cus_…
+    contact            text,           -- emails, no name hint: pattern only
+    reach              text,           -- international phone numbers, no hint
+    origin             text,           -- IPv4 addresses as text, no hint
+    pay_ref            text,           -- Luhn-valid card numbers, no hint
+    acct               text,           -- valid IBANs, no hint
+    memo               text,           -- free text (sentences)
+    remark             text,           -- categorical, one row hides an email: values withheld, not PII
+    label              text,           -- person names without a hint: not detected (known gap)
+    api_token          text,           -- name hint: secret
+    customer_name      text,           -- name hint: person_name
+    home_street        text,           -- name hint: address
+    dob                date,           -- name hint: birth_date
+    device             macaddr,        -- type hint: device_id
+    title_fa           text,           -- non-Latin categorical text: masks must not show letters
+    amount             numeric(12, 2), -- two decimals
+    amount_minor       bigint,         -- multiples of 100 (minor units hint)
+    balance            numeric,        -- negatives
+    score              real,           -- numbers with NaN
+    empty_col          text,           -- always null
+    blank_col          text,           -- empty and blank strings
+    code_text          text,           -- digits stored as text
+    website            text,           -- URLs
+    ext_uuid           text,           -- UUIDs stored as text
+    happened_on        text,           -- ISO dates stored as text
+    doc                jsonb,          -- order_id uuid, nested customer.email (key hint), source
+    meta               jsonb,          -- clean: categorical keys, numbers, arrays
+    dyn                jsonb,          -- dynamic keys (ids and emails): hidden paths, email signal
+    recipients         text[],         -- arrays of emails
+    tag_ids            int[],          -- arrays of numbers
+    long_text          text,           -- longer than the 1000-char classification cut
+    flag               boolean
+);
+
+INSERT INTO public.profile_cases
+SELECT i,
+       'cus_' || substr(md5(i::text), 1, 14),
+       'user' || i || '@mail.test',
+       '+1 415 555 ' || lpad((i % 10000)::text, 4, '0'),
+       '192.168.' || i % 256 || '.' || i % 200,
+       (ARRAY['4111 1111 1111 1111', '5555555555554444', '4012888888881881', '378282246310005'])[1 + i % 4],
+       (ARRAY['DE89370400440532013000', 'GB82 WEST 1234 5698 7654 32', 'NL91ABNA0417164300',
+              'FR1420041010050500013M02606'])[1 + i % 4],
+       'Customer reported that parcel ' || i || ' arrived late and asked for a refund',
+       CASE WHEN i = 1500 THEN 'call me at someone@example.org' ELSE (ARRAY['ok', 'late', 'damaged'])[1 + i % 3] END,
+       (ARRAY['Anna', 'Reza', 'John', 'Mina'])[1 + i % 4] || ' ' || (ARRAY['Schmidt', 'Ahmadi', 'Smith', 'Karimi'])[1 + i / 4 % 4],
+       md5('token' || i),
+       'Customer ' || i,
+       i || ' Main Street',
+       date '1970-01-01' + i * 7,
+       ('08:00:2b:01:' || lpad(to_hex(i / 256 % 256), 2, '0') || ':' || lpad(to_hex(i % 256), 2, '0'))::macaddr,
+       (ARRAY['سفارش', 'ارسال', 'تحویل'])[1 + i % 3],
+       (i % 500) + 0.99,
+       (i % 50) * 100,
+       (i % 21) - 10,
+       CASE WHEN i % 100 = 0 THEN 'NaN'::real ELSE (i % 9) / 2.0 END,
+       NULL,
+       (ARRAY['', '   '])[1 + i % 2],
+       lpad((i % 700)::text, 5, '0'),
+       'https://shop.example.com/p/' || i,
+       md5(i::text)::uuid::text,
+       (date '2025-01-01' + i % 365)::text,
+       jsonb_build_object('order_id', md5('o' || i)::uuid,
+                          'customer', jsonb_build_object('email', 'c' || i || '@mail.test', 'tier', (ARRAY['gold', 'silver'])[1 + i % 2]),
+                          'source', (ARRAY['web', 'app'])[1 + i % 2]),
+       jsonb_build_object('source', (ARRAY['web', 'app', 'pos'])[1 + i % 3], 'score', i % 7,
+                          'flags', jsonb_build_array('a', 'b')),
+       CASE WHEN i % 10 = 0 THEN jsonb_build_object('u' || i || '@x.test', true) ELSE jsonb_build_object(i::text, true) END,
+       CASE WHEN i % 3 = 0 THEN ARRAY['r' || i || '@mail.test'] ELSE '{}' END,
+       ARRAY[i % 5, i % 7],
+       repeat('lorem ipsum dolor ', 80),
+       i % 4 = 0
+FROM generate_series(1, 3000) i;
+
+-- 120 integer columns, 9000 rows: rows × columns caps the sample at 8333 rows, so it is sampled with SYSTEM.
+DO $$
+BEGIN
+    EXECUTE 'CREATE TABLE public.profile_wide (' ||
+            (SELECT string_agg(format('m%s int', c), ', ') FROM generate_series(1, 120) c) || ')';
+    EXECUTE 'INSERT INTO public.profile_wide SELECT ' ||
+            (SELECT string_agg(format('i %% %s', c + 1), ', ') FROM generate_series(1, 120) c) ||
+            ' FROM generate_series(1, 9000) i';
+END $$;
+
+-- Partitioned table without partitions: no row estimate, sampled by its first rows (none).
+CREATE TABLE public.profile_empty (id int, note text) PARTITION BY RANGE (id);
+
+-- Never analyzed (autovacuum off): no column statistics, so exposure and common values come from the sample.
+CREATE TABLE public.profile_unanalyzed (id int, state text, ref text) WITH (autovacuum_enabled = false);
+INSERT INTO public.profile_unanalyzed SELECT i, (ARRAY['open', 'closed'])[1 + i % 2], 'R-' || i FROM generate_series(1, 500) i;
+
+-- Not populated: sampling it fails, which is recorded on its table_sample.
+CREATE MATERIALIZED VIEW public.profile_pending AS SELECT id, memo FROM public.profile_cases WITH NO DATA;
+
+ANALYZE public.profile_cases, public.profile_wide;
+SELECT pg_stat_force_next_flush();
+
+-- Awkward names: spaces, upper case, quotes, and a column named like the sample CTE (s).
+DROP TABLE IF EXISTS public."Profile Odd";
+CREATE TABLE public."Profile Odd" ("Mixed Case" text, "quo""te" int, s text, key text);
+INSERT INTO public."Profile Odd" SELECT 'v' || i % 3, i, 'x' || i % 2, 'k' FROM generate_series(1, 50) i;
+ANALYZE public."Profile Odd";

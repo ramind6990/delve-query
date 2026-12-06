@@ -194,5 +194,6 @@ SELECT * FROM (VALUES
          = '{"filters": [{"schema": "public", "relation": "orders", "column": "status", "predicate": "not_in"}]}'),
     ('order_summary has no view filters, views add nothing to history evidence',
      NOT EXISTS (SELECT 1 FROM f WHERE rel = 'order_summary' AND field = 'view_filters')
-     AND (SELECT count(*) FROM s WHERE origin = 'view') = 3)
+     -- 3 views of the shop, plus profile_pending (Stage 4's unpopulated materialized view)
+     AND (SELECT count(*) FROM s WHERE origin = 'view') = 4)
 ) AS t(check_name, ok);

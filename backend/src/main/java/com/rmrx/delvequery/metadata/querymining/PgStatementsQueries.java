@@ -1,5 +1,7 @@
 package com.rmrx.delvequery.metadata.querymining;
 
+import com.rmrx.delvequery.persistence.Databases;
+
 /**
  * Stage 3 reads from a target's {@code pg_stat_statements}. The view's schema is formatted into the SQL ({@code %s},
  * already quoted by {@link #EXTENSION_SCHEMA}). Only this database's statements that completed at least once count:
@@ -20,10 +22,12 @@ public final class PgStatementsQueries {
             FROM %s.pg_stat_statements_info i
             """;
 
+    /** Also leaves out the harvest's own statements ({@link Databases#HARVEST_TAG}). */
     private static final String COUNTED = """
             dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
               AND queryid IS NOT NULL AND calls > 0 AND query <> '<insufficient privilege>'
-            """;
+              AND NOT starts_with(query, '%s')
+            """.formatted(Databases.HARVEST_TAG);
 
     /** The {@code :maxStatements} most called statements. */
     public static final String TOP_QUERYIDS = "SELECT queryid FROM %s.pg_stat_statements WHERE " + COUNTED + """

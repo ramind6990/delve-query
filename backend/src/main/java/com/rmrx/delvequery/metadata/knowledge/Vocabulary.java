@@ -22,7 +22,7 @@ public final class Vocabulary {
     }
 
     /** Harvest stage that wrote a row. */
-    public enum Stage implements Keyed { CATALOG, STATISTICS, QUERY_MINING }
+    public enum Stage implements Keyed { CATALOG, STATISTICS, QUERY_MINING, PROFILING }
 
     /** Where evidence comes from. Lower rank wins; a fact ranks as the weakest source it cites. */
     public enum Source implements Keyed {
@@ -44,7 +44,8 @@ public final class Vocabulary {
         TABLE_STATS(Source.STATISTICS), COLUMN_STATS(Source.STATISTICS),
         QUERY_SNAPSHOT(Source.HISTORY_QUERY), QUERY_TABLE_USAGE(Source.HISTORY_QUERY),
         QUERY_COLUMN_USAGE(Source.HISTORY_QUERY), QUERY_FILTER(Source.HISTORY_QUERY), QUERY_JOIN(Source.HISTORY_QUERY),
-        VIEW_JOIN(Source.CATALOG), VIEW_FILTER(Source.CATALOG);
+        VIEW_JOIN(Source.CATALOG), VIEW_FILTER(Source.CATALOG),
+        TABLE_SAMPLE(Source.SAMPLE), COLUMN_PROFILE(Source.SAMPLE);
 
         private final Source source;
 
@@ -59,7 +60,8 @@ public final class Vocabulary {
 
     public enum FactField implements Keyed {
         ROW_COUNT, WRITE_PATTERN, NULL_FRACTION, DISTINCT_COUNT, CARDINALITY_CLASS, COMMON_VALUES, VALUE_RANGE,
-        QUERY_ACTIVITY, USUAL_FILTERS, COLUMN_USAGE, VIEW_FILTERS
+        QUERY_ACTIVITY, USUAL_FILTERS, COLUMN_USAGE, VIEW_FILTERS,
+        PII, EXPOSURE, VALUE_FORMATS, SHAPE_MASKS, TEXT_LENGTH, NUMERIC_SHAPE, JSON_KEYS, ARRAY_ELEMENTS, EXAMPLE_VALUES
     }
 
     public enum FactStatus implements Keyed { ACTIVE, REJECTED, REVIEW }
@@ -93,6 +95,30 @@ public final class Vocabulary {
      */
     public enum JoinType implements Keyed { INNER, LEFT, RIGHT, FULL, SEMI, ANTI }
 
+    /** How a relation was sampled: whole (small), {@code TABLESAMPLE SYSTEM}, or first rows (size unknown). */
+    public enum SampleMethod implements Keyed { FULL, SYSTEM, HEAD }
+
+    /** How a column is profiled, from its type. {@code OPAQUE} (bytea, tsvector, xml): presence only. */
+    public enum ValueKind implements Keyed { TEXT, NUMBER, TIME, BOOL, UUID, NET, ARRAY, JSON, OPAQUE }
+
+    /** Format family of one text value (first match). */
+    public enum ValueFormat implements Keyed {
+        BLANK, UUID, EMAIL, URL, ISO_TIMESTAMP, ISO_DATE, ISO_TIME, MAC_ADDRESS, IP_ADDRESS, PAYMENT_CARD, PHONE,
+        NUMERIC_TEXT, IBAN, JSON, PREFIXED_ID
+    }
+
+    /** Kind of personal or secret data, from value patterns, the column type or name hints. */
+    public enum PiiKind implements Keyed {
+        EMAIL, PHONE, IP_ADDRESS, DEVICE_ID, PAYMENT_CARD, BANK_ACCOUNT, PERSON_NAME, ADDRESS, BIRTH_DATE,
+        NATIONAL_ID, SECRET
+    }
+
+    /**
+     * What later tools may show of a column's values: {@code VALUES} (values with frequencies),
+     * {@code EXAMPLES} (a few truncated examples), {@code SHAPE_ONLY} (formats, masks, lengths; no value).
+     */
+    public enum Exposure implements Keyed { VALUES, EXAMPLES, SHAPE_ONLY }
+
     /**
      * Every value above as a named SQL parameter of the same name ({@code :row_count} = {@code 'row_count'}),
      * so SQL refers to the vocabulary without repeating literals.
@@ -101,7 +127,8 @@ public final class Vocabulary {
                     Stage.values(), Source.values(), EvidenceType.values(), FactField.values(),
                     FactStatus.values(), CardinalityClass.values(), WritePattern.values(),
                     StatementOrigin.values(), Command.values(), Clause.values(), Access.values(),
-                    Predicate.values(), JoinType.values())
+                    Predicate.values(), JoinType.values(), SampleMethod.values(), ValueKind.values(),
+                    ValueFormat.values(), PiiKind.values(), Exposure.values())
             .flatMap(Arrays::stream)
             .map(Keyed::key)
             .distinct()

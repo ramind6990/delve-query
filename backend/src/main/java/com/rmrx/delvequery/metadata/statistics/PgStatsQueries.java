@@ -2,6 +2,8 @@ package com.rmrx.delvequery.metadata.statistics;
 
 import static com.rmrx.delvequery.metadata.knowledge.FactStore.EVIDENCE_HEADER;
 
+import com.rmrx.delvequery.metadata.knowledge.PiiDetection;
+
 /**
  * Stage 2 reads from a target database's statistics views. Each query returns
  * {@link com.rmrx.delvequery.metadata.knowledge.Evidence} rows for one chunk of relations.
@@ -58,9 +60,11 @@ public final class PgStatsQueries {
      * {@code value_kind}: {@code number} (int/numeric/float), {@code time} (date/time types), {@code text}
      * (string/enum/boolean); other types (arrays, json, ranges, …) get no values at all.
      * {@code mcv}/{@code mcv_freqs} only for low-cardinality columns (at most {@code :low_max} distinct values),
-     * values cut to 100 chars, and dropped if any value looks like an email.
-     * {@code min}/{@code max} over histogram bounds and MCVs (the histogram excludes MCVs), number and time only;
-     * time values compare as text, which orders correctly because target sessions use ISO dates in UTC.
+     * values cut to 100 chars, and dropped ({@code mcv_withheld}) when the column's name or comment hints at PII or
+     * any value matches a PII pattern ({@link PiiDetection}).
+     * {@code min}/{@code max} over histogram bounds and MCVs (the histogram excludes MCVs), number and time only, and
+     * not for PII-hinted columns ({@code birth_date}); time values compare as text, which orders correctly because
+     * target sessions use ISO dates in UTC. Needs the vocabulary parameters (PII kinds).
      */
     public static final String COLUMN_STATS = "SELECT " + EVIDENCE_HEADER + """
                    s.schemaname AS schema_name, s.tablename AS relation_name, s.attname AS column_name,
@@ -71,6 +75,7 @@ public final class PgStatsQueries {
                                                                    FROM unnest(v.vals) WITH ORDINALITY AS u(x, ord)
                                                                    ORDER BY u.ord)) END,
                        'mcv_freqs', CASE WHEN m.keep THEN to_jsonb(s.most_common_freqs) END,
+                       'mcv_withheld', m.low AND v.vals IS NOT NULL AND NOT m.keep, 'pii_hint', h.hint,
                        'min', r.min_value, 'max', r.max_value)::text AS result
             FROM pg_stats s
             JOIN pg_namespace n ON n.nspname = s.schemaname
@@ -86,18 +91,22 @@ public final class PgStatsQueries {
                 SELECT CASE WHEN k.kind IS NOT NULL THEN s.most_common_vals::text::text[] END AS vals,
                        CASE WHEN k.kind IN ('number', 'time') THEN s.histogram_bounds::text::text[] END AS bounds) v
             CROSS JOIN LATERAL (
-                SELECT CASE WHEN s.n_distinct >= 0 THEN s.n_distinct ELSE -s.n_distinct * c.reltuples END
-                           BETWEEN 1 AND :low_max
-                       AND v.vals IS NOT NULL
-                       AND NOT EXISTS (SELECT 1 FROM unnest(v.vals) AS x WHERE x ~ '^[^@ ]+@[^@ ]+[.][^@ ]+$')
-                       AS keep) m
+                SELECT coalesce(""" + PiiDetection.hint("a.attname::text") + ", "
+            + PiiDetection.hint("col_description(c.oid, a.attnum)") + """
+                       ) AS hint) h
+            CROSS JOIN LATERAL (
+                SELECT l.low, l.low AND v.vals IS NOT NULL AND h.hint IS NULL
+                       AND NOT EXISTS (SELECT 1 FROM unnest(v.vals) AS x WHERE\s""" + PiiDetection.anyPattern("x") + """
+                       ) AS keep
+                FROM (SELECT CASE WHEN s.n_distinct >= 0 THEN s.n_distinct ELSE -s.n_distinct * c.reltuples END
+                                 BETWEEN 1 AND :low_max AS low) l) m
             CROSS JOIN LATERAL (
                 SELECT CASE k.kind WHEN 'number' THEN to_jsonb(min(CASE WHEN k.kind = 'number' THEN x::numeric END))
                                    WHEN 'time' THEN to_jsonb(min(x)) END AS min_value,
                        CASE k.kind WHEN 'number' THEN to_jsonb(max(CASE WHEN k.kind = 'number' THEN x::numeric END))
                                    WHEN 'time' THEN to_jsonb(max(x)) END AS max_value
                 FROM unnest(v.bounds || v.vals) AS x
-                WHERE k.kind IN ('number', 'time')) r
+                WHERE k.kind IN ('number', 'time') AND h.hint IS NULL) r
             WHERE s.inherited = (c.relkind = 'p')
             ORDER BY s.schemaname, s.tablename, a.attnum
             """;

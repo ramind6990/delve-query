@@ -21,8 +21,8 @@ SELECT * FROM (VALUES
      NOT EXISTS (SELECT 1 FROM delveq.evidence WHERE stage = 'statistics'
                  AND (relation_id IS NULL OR (column_name IS NOT NULL AND column_id IS NULL)))),
     ('common_values only on low columns',
-     NOT EXISTS (SELECT 1 FROM delveq.fact c WHERE c.field = 'common_values' AND NOT EXISTS
-                 (SELECT 1 FROM delveq.fact k WHERE k.column_id = c.column_id
+     NOT EXISTS (SELECT 1 FROM delveq.fact c WHERE c.stage = 'statistics' AND c.field = 'common_values' AND NOT EXISTS
+                 (SELECT 1 FROM delveq.fact k WHERE k.column_id = c.column_id AND k.stage = 'statistics'
                                               AND k.field = 'cardinality_class' AND k.value = '"low"'))),
     -- table facts
     ('customers 2000 rows, updated',
@@ -69,6 +69,30 @@ SELECT * FROM (VALUES
      (SELECT value FROM f WHERE rel = 'orders' AND col = 'delivery_window' AND field = 'distinct_count') = '0'
      AND NOT EXISTS (SELECT 1 FROM f WHERE rel = 'orders' AND col = 'delivery_window'
                                        AND field = 'cardinality_class')),
+    ('PII patterns withhold MCVs of low columns: card numbers (Luhn), IBANs (mod 97)',
+     (SELECT bool_and((result ->> 'mcv_withheld')::boolean AND result -> 'mcv' = 'null')
+      FROM delveq.evidence WHERE stage = 'statistics' AND type = 'column_stats'
+                             AND relation_name = 'profile_cases' AND column_name IN ('pay_ref', 'acct'))
+     AND NOT EXISTS (SELECT 1 FROM f WHERE rel = 'profile_cases' AND col IN ('pay_ref', 'acct')
+                                       AND field = 'common_values')),
+    ('PII name hints withhold MCVs and ranges: birth_date, dob, api_token, home_street',
+     NOT EXISTS (SELECT 1 FROM f WHERE (rel, col) IN (('customers', 'birth_date'), ('profile_cases', 'dob'),
+                                                      ('profile_cases', 'api_token'), ('profile_cases', 'home_street'))
+                                   AND field IN ('common_values', 'value_range'))
+     AND (SELECT result ->> 'pii_hint' FROM delveq.evidence WHERE stage = 'statistics' AND type = 'column_stats'
+                                                            AND relation_name = 'customers' AND column_name = 'birth_date')
+         = 'birth_date'),
+    ('no PII value of the sample data in any statistics evidence or fact (names without a hint excepted)',
+     NOT EXISTS (SELECT 1 FROM (SELECT string_agg(result::text, ' ') AS x FROM delveq.evidence WHERE stage = 'statistics'
+                                UNION ALL
+                                SELECT string_agg(value::text, ' ') FROM delveq.fact WHERE stage = 'statistics') t
+                 WHERE x ~ '@example\.com|@mail\.test|someone@|4111 1111|5555555555554444|378282246310005'
+                    OR x ~ 'DE89370400440532013000|GB82 WEST|NL91ABNA|\+1 415 555|\+49 30|192\.168\.|Main Street'
+                    OR x ~ '"1970-01-|"19[6-9][0-9]-[0-9]{2}-[0-9]{2}"')),
+    ('the PII guard keeps ordinary low columns: time of day, status, currency',
+     EXISTS (SELECT 1 FROM f WHERE rel = 'orders' AND col = 'local_cutoff' AND field = 'common_values')
+     AND EXISTS (SELECT 1 FROM f WHERE rel = 'products' AND col = 'currency' AND field = 'common_values')
+     AND EXISTS (SELECT 1 FROM f WHERE rel = 'profile_cases' AND col = 'remark' AND field = 'common_values')),
     ('arrays / json get no values: customers.tags',
      NOT EXISTS (SELECT 1 FROM f WHERE rel = 'customers' AND col = 'tags'
                                    AND field IN ('common_values', 'value_range')))

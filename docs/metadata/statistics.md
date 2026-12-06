@@ -63,7 +63,8 @@ A partitioned table is measured as the sum over its **leaf partitions**.
 | `n_distinct` | `pg_stats` (negative = fraction of rows) | uniqueness, key candidates, cardinality |
 | `avg_width`, `correlation` | `pg_stats` | evidence only: code vs free text (Stage 4); insertion-ordered time columns |
 | `value_kind` | column type | `number` (int/numeric/float), `time` (date/time types), `text` (string/enum/boolean); other types (arrays, json, uuid, ranges, …) get no values |
-| `mcv`, `mcv_freqs` | `most_common_vals/freqs` | categorical values without sampling. **Kept only** for columns with ≤ 50 distinct values (`LOW_CARDINALITY_MAX`), each value cut to 100 chars, and **dropped if any value looks like an email** (minimal PII guard until Stage 4) |
+| `mcv`, `mcv_freqs` | `most_common_vals/freqs` | categorical values without sampling. **Kept only** for columns with ≤ 50 distinct values (`LOW_CARDINALITY_MAX`), each value cut to 100 chars, and **dropped** (`mcv_withheld: true`) when the column's name or comment hints at PII or any value matches a PII pattern (email, phone, IP, MAC, card with Luhn, IBAN with mod 97): the same `PiiDetection` SQL as Stage 4 |
+| `pii_hint` | column name, else comment | PII kind hinted by the name (`birth_date`, `email`, …); a hinted column also gets no `min` / `max` |
 | `min`, `max` | histogram bounds plus MCVs (the histogram leaves MCVs out), number and time only | time coverage, Stage 5 range pruning, unit hints |
 
 ## Derived facts
@@ -102,5 +103,5 @@ Known limits: `write_pattern` on a materialized view reflects its refreshes, not
 ## Not yet done
 
 - Catalog-derived facts (`allowed_values` from enums and CHECKs, `key_membership`) with thin `catalog` evidence; CHECK parsing waits for the SQL parser of Stage 3.
-- Real PII detection and exposure levels (Stage 4).
+- Real PII detection and exposure levels: done in Stage 4 ([profiling.md](profiling.md)). This stage shares its patterns and name hints for the MCV guard; names and addresses in plain values are not detected by either.
 - Liveness from two snapshots (needs incremental refresh).

@@ -28,7 +28,7 @@ public class StatisticsStage implements HarvestStage {
     static final int CHUNK_SIZE = 50;
 
     /** Most distinct values of a low-cardinality (categorical) column. */
-    static final int LOW_CARDINALITY_MAX = 50;
+    public static final int LOW_CARDINALITY_MAX = 50;
 
     @Override
     public Stage stage() {

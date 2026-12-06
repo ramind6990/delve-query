@@ -81,7 +81,7 @@ Decisions and limits:
 
 ## Stage 4 · Profiling (sampling)
 
-Reads a bounded sample: `TABLESAMPLE SYSTEM (1) ... LIMIT 10000`. `SYSTEM` reads whole pages and is cheap; `BERNOULLI` is more uniform but scans more.
+Reads a bounded sample: `TABLESAMPLE SYSTEM (p) ... LIMIT 10000`. `SYSTEM` reads whole pages and is cheap; `BERNOULLI` is more uniform but scans more. As built: [metadata/profiling.md](metadata/profiling.md) (regex and name hints for PII, no NER yet: person names are planned through a Presidio sidecar over HTTP; free text is `shape_only`).
 
 | Detect | How | Example |
 |---|---|---|
@@ -101,7 +101,7 @@ Code sets one exposure level per column from the profile. Tools enforce it later
 | Exposure | Columns | What may be seen downstream |
 |---|---|---|
 | `values` | low cardinality, not PII (`status`, `country_code`) | actual values with frequencies |
-| `examples` | non-PII free text or codes (descriptions, SKUs) | 3–5 examples, truncated to ~200 chars, only after the PII scan passes |
+| `examples` | non-PII codes and ids (SKUs, order numbers) | 3–5 examples, truncated to ~200 chars, only after the PII scan passes |
 | `shape_only` | PII (names, emails, phones, addresses) | formats, masks, lengths; nothing else |
 
 PII and high-cardinality free text are **never sampled into outputs and never value-indexed**.
