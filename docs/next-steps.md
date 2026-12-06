@@ -2,7 +2,7 @@
 
 Collection stages 1–4 are built and checked ([catalog](metadata/catalog.md), [statistics](metadata/statistics.md), [query mining](metadata/query-mining.md), [profiling](metadata/profiling.md)), and so are the deterministic parts before the agent: Stage 1b catalog evidence and facts ([catalog.md](metadata/catalog.md#stage-1b--catalog-evidence-and-facts-as-built)), edges from declared FKs ([edges.md](metadata/edges.md)), and the agent's input, the table packet ([packet.md](metadata/packet.md)).
 
-Next: the **table agent** of [knowledge-harvest.md](knowledge-harvest.md) (non-deterministic), then cluster naming and rendering the documents (deterministic).
+Next: the **table agent** of [knowledge-harvest.md](knowledge-harvest.md) (non-deterministic), then cluster naming and rendering the documents (deterministic). Its tools and its questions to a human are designed in [metadata/table-agent.md](metadata/table-agent.md).
 
 ## Decisions so far
 
@@ -14,14 +14,15 @@ Next: the **table agent** of [knowledge-harvest.md](knowledge-harvest.md) (non-d
 - **Questions to a human**: harvest will run from the UI, and the agent may ask the user about truly ambiguous cases.
 - **Table agents run one at a time.** No neighbour cards in the input; a `get_card(table)` tool will return a table's card (agent-written once processed, else deterministic).
 - **Wide tables** get compact column blocks plus one extra tool for a column's full block.
+- **Table agent** ([table-agent.md](metadata/table-agent.md)): provider-neutral (LLM stack later: Spring AI or langgraph4j, OpenAI). Final output is a structured output, validated by code. Tools: `list_tables`, `get_table`, `get_column`, `get_queries`, `compare_columns` (stored facts + a bounded inclusion test on the target), `set_edge`, `escalate_to_human`. No pattern search. The agent overwrites only its own earlier decisions.
+- **Escalated questions** (non-blocking queue): the agent leaves the asked item `pending`; an answer becomes `human_statement` evidence; a scoped resolve run (at most 2 rounds) settles the table; the next phase starts only when no question is open. Questions are keyed by names and survive a rebuild; their evidence is re-created from them before the agents run.
 
 ## Open issues
 
-- **Agent prompt must explain the packet notation.** The text form ([packet.md](metadata/packet.md#text-form-what-the-agent-reads)) is compact: the prompt needs a legend for ids (`f` / `e` / `g`), confidence in parentheses, `~` estimates, "none" lines vs missing lines, `values: hidden`, `st / calls` and share pairs, `N:1`, key positions, shape masks, join orientation, `links:`, and the compact lines of wide tables.
+- **Agent prompt must explain the packet notation.** The text form ([packet.md](metadata/packet.md#text-form-what-the-agent-reads)) is compact: the prompt needs a legend for ids (`f` / `e` / `g`, plus `q` for escalated questions), confidence in parentheses, `~` estimates, "none" lines vs missing lines, `values: hidden`, `st / calls` and share pairs, `N:1`, key positions, shape masks, join orientation, `links:`, and the compact lines of wide tables.
 
-- **Agent tools**: to be designed with the agent (name search, key lookup by type, inclusion tests, …).
-- **Human questions**: blocking `ask_user` or a non-blocking queue (answers become `human_statement` evidence). Not decided.
-- **Persistence across full rebuilds**: a catalog rebuild deletes evidence, facts and edges by cascade, so human answers (and paid-for agent results) would be lost. They need to survive a rebuild, keyed by stable names. Agreed, not designed yet.
+- **Table agent, not designed yet**: run record, post-run validation and re-prompting, the resolve-run prompt, the output schema's fact fields, the prompt itself, scheduling order.
+- **Persistence across full rebuilds**: escalated questions survive (see [table-agent.md](metadata/table-agent.md#escalated-questions)); the agent's own facts and edges are still lost by cascade and paid for again. Not designed yet.
 - **FK validation layer**: declared FKs are trusted at 1.0; `validated` (NOT VALID) is recorded so a later check can test them before the edge is created.
 - **Person names** without a name hint are not detected (name-only columns, names inside text). Planned: Microsoft Presidio sidecar called over HTTP; languages decided then. See [profiling.md](metadata/profiling.md).
 - **Whole-harvest lock** in `HarvestService`: required once harvest is triggered from the UI, together with progress events and cancellation.

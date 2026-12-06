@@ -78,21 +78,23 @@ Table agents run **one at a time**; related tables are named in the relationship
 - When a column looks like a reference, the agent **investigates it itself** (no subagent): it can read any table's packet or card, search names, run bounded tests, as far as needed (settling `amt_po_id` may take three tables), and it sees the table's other columns (`*_type` next to `*_id`, amount next to currency).
 - It never starts another table agent.
 - If the parent is not yet processed, it uses the parent's deterministic packet.
-- Truly ambiguous cases can be put to a human (harvest runs from the UI); blocking question or queue is not decided yet.
+- Truly ambiguous cases are put to a human as **escalated questions** (a non-blocking queue; the item stays pending, a scoped resolve run follows the answers). Designed in [metadata/table-agent.md](metadata/table-agent.md#escalated-questions).
 
 ### Tools
 
-To be designed with the agent. Kinds:
+Designed in [metadata/table-agent.md](metadata/table-agent.md#tools). In short:
 
-| Kind | Examples |
+| Kind | Tools |
 |---|---|
-| Read | table packet / card, edges, query and view joins, usual filters, find tables / columns by name pattern, profile (always safe), sample values (only at `values` / `examples` exposure) |
-| Test | inclusion test of one candidate, range overlap, uniqueness, timestamp order. Bounded (sampled, timeout, read-only, replica, tagged `/* delveq harvest */`); each stores an evidence record and returns its ID |
-| Write | `upsert_fact`, `set_edge`, `flag_for_review` |
+| Read (our Postgres) | `list_tables` (with keys and their types), `get_table` (card or compact packet), `get_column` (full column block), `get_queries` (mined statements) |
+| Test (target, bounded) | `compare_columns`: stored-fact comparison plus an inclusion test (sampled, timeout, read-only, tagged `/* delveq harvest */`, aggregates only); stores an `inclusion` evidence and returns its ID |
+| Write | `set_edge`, `escalate_to_human`. Table and column facts come from the run's structured output, not from a tool |
 
-**Write validation** (code, on every call): evidence non-empty and every cited ID exists; subject OID/attnum is live; field from the allowed vocabulary and value of the right type (roles and table types are enums); declared/human facts cannot be overwritten. Failures return a reason so the agent can retry.
+No name-pattern search: the agent picks candidates from the table list. Uniqueness and timestamp-order tests are left for later, if needed.
 
-**PII**: for `shape_only` columns, `sample_values` returns the profile with a refusal note. The agent can still record e.g. role = contact email, PII, not joinable, without seeing a single value.
+**Write validation** (code, on every call): evidence non-empty and every cited ID exists; the subject is live; values from the allowed vocabulary; declared, catalog and human facts or edges cannot be overwritten, only the agent's own earlier ones. Failures return a reason so the agent can retry.
+
+**PII**: values withheld by exposure stay withheld in every tool (`get_column` shows `values: hidden`), and `compare_columns` returns aggregates only. The agent can still record e.g. role = contact email, PII, not joinable, without seeing a single value.
 
 ### set_edge and confidence
 
