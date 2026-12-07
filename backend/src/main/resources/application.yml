@@ -1,6 +1,10 @@
 spring:
   application:
     name: delve-query
+  config:
+    # local secrets and model choice (OPENAI_API_KEY, DELVEQ_AGENT_MODEL, AI_REASONING_EFFORT), gitignored;
+    # ../.env when started from backend/, .env when started from the repository root
+    import: optional:file:../.env[.properties],optional:file:.env[.properties]
   datasource:
     url: ${DELVEQ_DB_URL:jdbc:postgresql://localhost:5440/delveq}
     username: ${DELVEQ_DB_USER:delveq}
@@ -8,6 +12,25 @@ spring:
   flyway:
     schemas: delveq
     default-schema: delveq
+  ai:
+    model:
+      # only the chat model is used (table agent); the others stay off
+      chat: openai
+      embedding: none
+      image: none
+      audio:
+        speech: none
+        transcription: none
+      moderation: none
+      decision: none
+    openai:
+      api-key: ${OPENAI_API_KEY:not-set}
+      chat:
+        # Responses API: Chat Completions refuses function tools with reasoning effort on newer models
+        api: responses
+        model: ${DELVEQ_AGENT_MODEL:gpt-6-luna}
+      responses:
+        model: ${DELVEQ_AGENT_MODEL:gpt-6-luna}
 
 delveq:
   active-datasource: delveq-ds-sample
@@ -20,3 +43,24 @@ delveq:
       username: ${SAMPLE_DB_USER:delveq-ds}
       password: ${SAMPLE_DB_PASSWORD:delveq-ds}
       schemas: ["public"]   # empty = all non-system schemas
+  # table agent: budgets are generous starting points, tuned after real runs
+  agent:
+    # temperature: 0.2   # unset = the model's default (reasoning models accept no other)
+    reasoning-effort: ${AI_REASONING_EFFORT:}   # blank = the model's default
+    escalate-below: 0.8   # ask a human when the agent's confidence in what matters for SQL stays below this
+    budget:
+      llm-calls-base: 30
+      llm-calls-per-column: 1
+      llm-calls-max: 150
+      tool-calls-base: 40
+      tool-calls-per-column: 3
+      tool-calls-max: 400
+      validation-retries: 2
+      questions: 10
+    llm-retry:
+      attempts: 3
+      initial-backoff: 2s
+      max-backoff: 30s
+    compare:
+      sample-values: 5000
+      timeout: 20s

@@ -49,13 +49,21 @@ public class PacketBuilder {
 
     /** The packet of {@code schema.relation} in {@code datasource}; throws when the relation was not collected. */
     public ObjectNode build(String datasource, String schema, String relation) {
+        return build(datasource, schema, relation, false);
+    }
+
+    /**
+     * The packet; {@code compact} forces compact column blocks whatever the table's width (another table seen from
+     * an agent's tool).
+     */
+    public ObjectNode build(String datasource, String schema, String relation, boolean compact) {
         Db app = databases.app();
         Map<String, Object> params = params(datasource, schema, relation);
         Structure structure = structure(app, params);
 
         ArrayNode columns = (ArrayNode) read(app, PacketQueries.COLUMNS, params);
         int columnsChars = columns.toString().length();
-        boolean wide = columnsChars > WIDE_COLUMNS_CHARS;
+        boolean wide = compact || columnsChars > WIDE_COLUMNS_CHARS;
 
         ObjectNode packet = json.createObjectNode();
         ObjectNode header = packet.putObject("header");
@@ -91,6 +99,11 @@ public class PacketBuilder {
     /** The packet as line text: the form the agent reads ({@link PacketText}). */
     public String text(String datasource, String schema, String relation) {
         return PacketText.render(build(datasource, schema, relation));
+    }
+
+    /** The packet as line text with one-line columns, whatever the table's width. */
+    public String compactText(String datasource, String schema, String relation) {
+        return PacketText.render(build(datasource, schema, relation, true));
     }
 
     /** One column's full block as line text (the wide-table tool). */

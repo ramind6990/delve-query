@@ -9,7 +9,8 @@ DROP SCHEMA IF EXISTS crm CASCADE;
 DROP MATERIALIZED VIEW IF EXISTS public.monthly_revenue;
 DROP VIEW IF EXISTS public.order_summary, public.active_customers;
 DROP TABLE IF EXISTS public.cat_profiles, public.cat_cases, public.cat_heads;  -- catalog cases use the enums
-DROP TABLE IF EXISTS public.order_events, public.order_items, public.orders, public.products, public.customers CASCADE;
+DROP TABLE IF EXISTS public.order_events, public.order_items, public.orders, public.products, public.customers,
+                     public.warranty_terms, public.price_quotes, public.fulfillment_groups CASCADE;
 DROP TYPE IF EXISTS public.order_status, public.payment_method, public.user_role;
 
 -- ---------------------------------------------------------------- crm (not harvested)
@@ -105,6 +106,36 @@ COMMENT ON TABLE public.orders IS 'One checkout of a customer';
 CREATE INDEX orders_customer_placed_idx ON public.orders (customer_id, placed_at DESC);
 CREATE INDEX orders_open_idx ON public.orders (placed_at) WHERE status IN ('pending', 'paid');
 
+-- ---------------------------------------------------------------- warranty_terms
+-- Target of an implicit reference: order_items.wrt_pd_code holds a code of this table, with no foreign key,
+-- no comment and no query joining the two. The table agent has to find the link from the data.
+CREATE TABLE public.warranty_terms (
+    id     smallint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    code   varchar(8) NOT NULL UNIQUE,
+    months smallint NOT NULL,
+    label  text NOT NULL
+);
+
+-- ---------------------------------------------------------------- price_quotes, fulfillment_groups
+-- Two more targets of implicit references from order_items, also with no foreign key, comment or join in queries:
+-- pq2_id holds a price_quotes.id (small bigint ids, which also exist in other tables), fgk_id a
+-- fulfillment_groups.id (uuid). order_items.gdu_no_repeat is explained by nothing: about 20 % distinct values, no
+-- table holds them, no query uses it.
+CREATE TABLE public.price_quotes (
+    id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    quoted_at    timestamptz NOT NULL,
+    valid_until  timestamptz NOT NULL,
+    discount_pct numeric(5, 2) NOT NULL,
+    channel      text NOT NULL
+);
+
+CREATE TABLE public.fulfillment_groups (
+    id         uuid PRIMARY KEY,
+    warehouse  text NOT NULL,
+    carrier    text NOT NULL,
+    created_at timestamptz NOT NULL
+);
+
 -- ---------------------------------------------------------------- order_items
 CREATE TABLE public.order_items (
     order_id         bigint NOT NULL REFERENCES public.orders (id) ON DELETE CASCADE,
@@ -114,6 +145,10 @@ CREATE TABLE public.order_items (
     unit_price_cents integer NOT NULL,
     line_total_cents bigint GENERATED ALWAYS AS (quantity::bigint * unit_price_cents) STORED,
     gift_wrap        boolean NOT NULL DEFAULT false,
+    wrt_pd_code      varchar(8),
+    pq2_id           bigint,
+    fgk_id           uuid,
+    gdu_no_repeat    bigint NOT NULL,
     PRIMARY KEY (order_id, line_no),
     CONSTRAINT order_items_order_product_key UNIQUE (order_id, product_id)
 );
@@ -224,8 +259,27 @@ CROSS JOIN LATERAL (
            CASE WHEN i % 100 < 45 THEN 'delivered' WHEN i % 100 < 65 THEN 'shipped' WHEN i % 100 < 80 THEN 'paid'
                 WHEN i % 100 < 92 THEN 'pending' WHEN i % 100 < 97 THEN 'canceled' ELSE 'refunded' END AS status) x;
 
-INSERT INTO public.order_items (order_id, line_no, product_id, quantity, unit_price_cents, gift_wrap)
-SELECT o.id, l, 1 + (o.id * 31 + l * 13) % 200, 1 + (o.id + l) % 3, 199 + (o.id * l * 37) % 9800, (o.id + l) % 20 = 0
+INSERT INTO public.warranty_terms (code, months, label) VALUES
+    ('W00', 0, 'No extended warranty'), ('W12', 12, 'One year'), ('W24', 24, 'Two years'),
+    ('W36', 36, 'Three years'), ('X48', 48, 'Four years, accidental damage included');
+
+INSERT INTO public.price_quotes (quoted_at, valid_until, discount_pct, channel)
+SELECT t, t + interval '14 days', (i % 16) * 2.5, (ARRAY['web', 'phone', 'partner'])[1 + i % 3]
+FROM generate_series(1, 2000) i
+CROSS JOIN LATERAL (SELECT timestamptz '2025-01-01 00:00:00+00' + i * interval '8 hours' AS t) x;
+
+INSERT INTO public.fulfillment_groups (id, warehouse, carrier, created_at)
+SELECT md5('fg' || i)::uuid, (ARRAY['AMS-1', 'FRA-2', 'MAD-1', 'WAW-3'])[1 + i % 4],
+       (ARRAY['DHL', 'UPS', 'GLS'])[1 + i % 3], timestamptz '2025-01-01 00:00:00+00' + i * interval '33 hours'
+FROM generate_series(1, 500) i;
+
+INSERT INTO public.order_items (order_id, line_no, product_id, quantity, unit_price_cents, gift_wrap, wrt_pd_code,
+                                pq2_id, fgk_id, gdu_no_repeat)
+SELECT o.id, l, 1 + (o.id * 31 + l * 13) % 200, 1 + (o.id + l) % 3, 199 + (o.id * l * 37) % 9800, (o.id + l) % 20 = 0,
+       CASE WHEN (o.id + l) % 5 < 2 THEN (ARRAY['W12', 'W24', 'W36', 'X48'])[1 + (o.id * l) % 4] END,
+       CASE WHEN (o.id * 3 + l) % 10 < 3 THEN 1 + (o.id * 17 + l * 5) % 2000 END,
+       CASE WHEN o.status IN ('shipped', 'delivered') THEN md5('fg' || (1 + o.id % 500))::uuid END,
+       900000000 + ((o.id * 7919 + l * 104729) % 12000) * 37
 FROM public.orders o
 CROSS JOIN LATERAL generate_series(1, 1 + o.id % 3) l;
 
@@ -240,7 +294,8 @@ UPDATE public.orders SET notes = 'Customer called' WHERE id % 500 = 0;
 
 REFRESH MATERIALIZED VIEW public.monthly_revenue;
 ANALYZE crm.sales_reps, public.customers, public.products, public.orders, public.order_items,
-        public.order_events, public.monthly_revenue;
+        public.order_events, public.monthly_revenue, public.warranty_terms, public.price_quotes,
+        public.fulfillment_groups;
 
 -- Flush this session's pending counters, then reset products' counters: "no writes since reset".
 SELECT pg_stat_force_next_flush();

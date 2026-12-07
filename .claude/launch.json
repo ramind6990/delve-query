@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backend",
+      "runtimeExecutable": "mvn.cmd",
+      "runtimeArgs": ["-q", "-f", "backend/pom.xml", "spring-boot:run", "-Dspring-boot.run.arguments=--server.port=8091"],
+      "port": 8091
+    }
+  ]
+}

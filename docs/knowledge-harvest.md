@@ -54,7 +54,7 @@ What the agent decides later, with the evidence it gathers:
 
 ## Step 2 · Scheduling
 
-To be designed with the agent. Levels (Kahn's algorithm) can only use declared edges before the agent runs, so they are a best-effort order: a child sees the compact cards of parents already processed, otherwise their deterministic packet. Incoming edges never change a parent's semantic facts (grain, role, bridge flag, description come from its own columns and outgoing edges); "referenced by" is added at render time, so parents are never revisited.
+To be designed with the agent. Levels (Kahn's algorithm) can only use declared edges before the agent runs, so they are a best-effort order: a child sees the compact cards of parents already processed, otherwise their deterministic packet. Incoming edges never change a parent's semantic facts (grain, role, table type, description come from its own columns and outgoing edges); "referenced by" is added at render time, so parents are never revisited.
 
 ## Step 3 · Table agent
 
@@ -78,7 +78,7 @@ Table agents run **one at a time**; related tables are named in the relationship
 - When a column looks like a reference, the agent **investigates it itself** (no subagent): it can read any table's packet or card, search names, run bounded tests, as far as needed (settling `amt_po_id` may take three tables), and it sees the table's other columns (`*_type` next to `*_id`, amount next to currency).
 - It never starts another table agent.
 - If the parent is not yet processed, it uses the parent's deterministic packet.
-- Truly ambiguous cases are put to a human as **escalated questions** (a non-blocking queue; the item stays pending, a scoped resolve run follows the answers). Designed in [metadata/table-agent.md](metadata/table-agent.md#escalated-questions).
+- Truly ambiguous cases (the agent's confidence stays below `delveq.agent.escalate-below` after exploring) are put to a human as **escalated questions** (a non-blocking queue; the item stays pending). A table with no question is done; one with open questions waits; once all its questions are answered, a resolve run settles it with a fresh packet. Designed in [metadata/table-agent.md](metadata/table-agent.md#escalated-questions).
 
 ### Tools
 
@@ -113,14 +113,14 @@ set_edge(child = orders.client_uuid, parent = customers.uuid,
 
 | Level | Fields |
 |---|---|
-| Table | table_type · grain · description · synonyms · soft-delete marker (or none) · history/versioning pattern (or none) · tenant key (or none) · key_columns · bridge flag |
-| Every live column | role (with timestamp sub-role) · description · synonyms where meaningful · unit/currency for amounts · value aliases for categorical columns · an edge for every reference role (foreign key, polymorphic id, external reference) |
+| Table | table_type · grain · description · synonyms · soft-delete marker (or none) · history/versioning pattern (or none) · tenant key (or none) · key_columns |
+| Every live column | role (with timestamp sub-role) · description (including what SQL needs, such as the unit of an amount) · synonyms where meaningful · value aliases for categorical columns · an edge for every reference role (foreign key, polymorphic id, external reference) |
 
 Key semantic decisions:
 
 - **Grain** (what one row represents) is the single most important fact. Inferred from PK/unique constraints, edge cardinality and column patterns. Example: `subscriptions` = one row per subscription, many per user, so "how many users subscribed" needs `COUNT(DISTINCT user_id)`. Grain + edge cardinality prevent **fan-out** errors.
 - **Table type**: event log, current state, lookup/enum, bridge, audit/history, staging, legacy.
-- **Column role**: identifier, foreign key, timestamp (created / updated / event / validity bound), soft-delete marker, status/enum, money amount (with currency and unit), tenant key, flag, free text, external reference, polymorphic type/id.
+- **Column role**: identifier, foreign key, timestamp (created / updated / event / validity bound), soft-delete marker, status/enum, money amount (its unit in the description), tenant key, flag, free text, external reference, polymorphic type/id.
 - **History pattern** and its current-row filter: `valid_to IS NULL`, `is_current`, max version, latest snapshot, latest event per entity.
 - **Descriptions are decoded from evidence**, not guessed from names (`apt_mnt` → "apartment maintenance requests" only if evidence supports it).
 - **Synonyms** for tables and columns; **value aliases** per categorical value (`DE` → Germany, Deutschland; `past_due` → overdue).

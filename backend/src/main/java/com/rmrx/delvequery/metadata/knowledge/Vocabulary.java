@@ -22,7 +22,7 @@ public final class Vocabulary {
     }
 
     /** Harvest stage that wrote a row. */
-    public enum Stage implements Keyed { CATALOG, STATISTICS, QUERY_MINING, PROFILING, EDGES }
+    public enum Stage implements Keyed { CATALOG, STATISTICS, QUERY_MINING, PROFILING, EDGES, AGENT, HUMAN }
 
     /** Where evidence comes from. Lower rank wins; a fact ranks as the weakest source it cites. */
     public enum Source implements Keyed {
@@ -47,7 +47,8 @@ public final class Vocabulary {
         VIEW_JOIN(Source.CATALOG), VIEW_FILTER(Source.CATALOG),
         TABLE_SAMPLE(Source.SAMPLE), COLUMN_PROFILE(Source.SAMPLE),
         TABLE_CATALOG(Source.CATALOG), COLUMN_CATALOG(Source.CATALOG), CHECK_CONSTRAINT(Source.CATALOG),
-        DECLARED_FK(Source.CATALOG);
+        DECLARED_FK(Source.CATALOG),
+        INCLUSION(Source.SAMPLE), LLM_JUDGMENT(Source.LLM), HUMAN_STATEMENT(Source.HUMAN_STATEMENT);
 
         private final Source source;
 
@@ -64,10 +65,15 @@ public final class Vocabulary {
         ROW_COUNT, WRITE_PATTERN, NULL_FRACTION, DISTINCT_COUNT, CARDINALITY_CLASS, COMMON_VALUES, VALUE_RANGE,
         QUERY_ACTIVITY, USUAL_FILTERS, COLUMN_USAGE, VIEW_FILTERS,
         PII, EXPOSURE, VALUE_FORMATS, SHAPE_MASKS, TEXT_LENGTH, NUMERIC_SHAPE, JSON_KEYS, ARRAY_ELEMENTS, EXAMPLE_VALUES,
-        TABLE_KEYS, KEY_MEMBERSHIP, ALLOWED_VALUES, COMMENT
+        TABLE_KEYS, KEY_MEMBERSHIP, ALLOWED_VALUES, COMMENT,
+        // written by the table agent (table level)
+        TABLE_TYPE, GRAIN, DESCRIPTION, SYNONYMS, SOFT_DELETE, HISTORY_PATTERN, TENANT_KEY, KEY_COLUMNS,
+        // written by the table agent (column level; DESCRIPTION and SYNONYMS shared)
+        ROLE, TIMESTAMP_ROLE, VALUE_ALIASES
     }
 
-    public enum FactStatus implements Keyed { ACTIVE, REJECTED, REVIEW }
+    /** {@code PENDING}: the agent asked a human; the value holds the question id until a resolve run settles it. */
+    public enum FactStatus implements Keyed { ACTIVE, REJECTED, REVIEW, PENDING }
 
     /** Value of {@link FactField#CARDINALITY_CLASS}. */
     public enum CardinalityClass implements Keyed { UNIQUE, HIGH, MEDIUM, LOW }
@@ -131,14 +137,55 @@ public final class Vocabulary {
     /** Where {@link FactField#ALLOWED_VALUES} come from: enum labels, parsed CHECK lists, or both (intersected). */
     public enum ValueSource implements Keyed { ENUM, CHECK, ENUM_CHECK }
 
-    /** Kind of an edge. Only declared FKs so far; inferred, polymorphic, jsonb and external come with the agent. */
-    public enum EdgeKind implements Keyed { DECLARED }
+    /**
+     * Kind of an edge: {@code DECLARED} (a foreign key), {@code INFERRED} (found by the agent),
+     * {@code POLYMORPHIC} (with a condition on a sibling type column), {@code JSONB} (a key inside a json column,
+     * with a path), {@code EXTERNAL} (ids of another system: no parent, a note).
+     */
+    public enum EdgeKind implements Keyed { DECLARED, INFERRED, POLYMORPHIC, JSONB, EXTERNAL }
 
-    /** Status of an edge. More statuses (deprecated, rejected, unresolved, …) come with the agent. */
-    public enum EdgeStatus implements Keyed { ACTIVE }
+    /**
+     * Status of an edge. {@code REJECTED}: kept so it is not proposed again; {@code UNRESOLVED}: plausible, not proven;
+     * {@code DEPRECATED}: valid for older rows only.
+     */
+    public enum EdgeStatus implements Keyed { ACTIVE, REJECTED, UNRESOLVED, DEPRECATED }
 
     /** Rows of the child per parent row: many (N:1) or at most one (1:1, the child columns hold a key). */
     public enum Cardinality implements Keyed { MANY_TO_ONE, ONE_TO_ONE }
+
+    /** Topic of an escalated question. {@code RUN_LIMIT}: the agent ran out of budget (written by code). */
+    public enum QuestionTopic implements Keyed { EDGE, ROLE, MEANING, UNIT, GRAIN, KEY, CONFLICT, OTHER, RUN_LIMIT }
+
+    /** How a human answers an escalated question. */
+    public enum QuestionForm implements Keyed { YES_NO, CHOICE, TEXT }
+
+    /** {@code DISMISSED}: "I don't know"; {@code STALE}: its subject is gone after a rebuild. */
+    public enum QuestionStatus implements Keyed { OPEN, ANSWERED, DISMISSED, STALE }
+
+    /** What kind of table the agent judged it to be ({@link FactField#TABLE_TYPE}). */
+    public enum TableType implements Keyed {
+        EVENT_LOG, CURRENT_STATE, LOOKUP, BRIDGE, HISTORY, STAGING, LEGACY, DERIVED, OTHER
+    }
+
+    /** Role of a column ({@link FactField#ROLE}). */
+    public enum ColumnRole implements Keyed {
+        IDENTIFIER, FOREIGN_KEY, POLYMORPHIC_TYPE, POLYMORPHIC_ID, EXTERNAL_REFERENCE, TIMESTAMP, SOFT_DELETE_MARKER,
+        STATUS, CATEGORY, MONEY_AMOUNT, MEASURE, TENANT_KEY, FLAG, FREE_TEXT, JSON_DOCUMENT, ATTRIBUTE;
+
+        /** Roles that must come with an edge (or a pending question). */
+        public boolean reference() {
+            return this == FOREIGN_KEY || this == POLYMORPHIC_ID || this == EXTERNAL_REFERENCE;
+        }
+    }
+
+    /** Sub-role of a {@link ColumnRole#TIMESTAMP} column ({@link FactField#TIMESTAMP_ROLE}). */
+    public enum TimestampRole implements Keyed { CREATED, UPDATED, EVENT, VALID_FROM, VALID_TO, DELETED }
+
+    /** {@code HARVEST}: first run on a table; {@code RESOLVE}: a run after humans answered its questions. */
+    public enum RunMode implements Keyed { HARVEST, RESOLVE }
+
+    /** Outcome of an agent run. {@code ESCALATED}: budget spent, a {@code run_limit} question was raised. */
+    public enum RunStatus implements Keyed { RUNNING, DONE, ESCALATED, FAILED }
 
     /**
      * Every value above as a named SQL parameter of the same name ({@code :row_count} = {@code 'row_count'}),
@@ -151,7 +198,9 @@ public final class Vocabulary {
                     Predicate.values(), JoinType.values(), SampleMethod.values(), ValueKind.values(),
                     ValueFormat.values(), PiiKind.values(), Exposure.values(), KeyKind.values(),
                     KeyOrigin.values(), ValueSource.values(), EdgeKind.values(), EdgeStatus.values(),
-                    Cardinality.values())
+                    Cardinality.values(), QuestionTopic.values(), QuestionForm.values(), QuestionStatus.values(),
+                    TableType.values(), ColumnRole.values(), TimestampRole.values(), RunMode.values(),
+                    RunStatus.values())
             .flatMap(Arrays::stream)
             .map(Keyed::key)
             .distinct()

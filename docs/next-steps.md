@@ -2,7 +2,13 @@
 
 Collection stages 1–4 are built and checked ([catalog](metadata/catalog.md), [statistics](metadata/statistics.md), [query mining](metadata/query-mining.md), [profiling](metadata/profiling.md)), and so are the deterministic parts before the agent: Stage 1b catalog evidence and facts ([catalog.md](metadata/catalog.md#stage-1b--catalog-evidence-and-facts-as-built)), edges from declared FKs ([edges.md](metadata/edges.md)), and the agent's input, the table packet ([packet.md](metadata/packet.md)).
 
-Next: the **table agent** of [knowledge-harvest.md](knowledge-harvest.md) (non-deterministic), then cluster naming and rendering the documents (deterministic). Its tools and its questions to a human are designed in [metadata/table-agent.md](metadata/table-agent.md).
+The **table agent** of [knowledge-harvest.md](knowledge-harvest.md) is built for one table, harvest run only ([metadata/table-agent.md](metadata/table-agent.md#as-built-graph-budgets-persistence)): graph, seven tools, output validation, forced `run_limit` escalation, persistence, `POST /api/agent/tables/{schema}/{relation}/run`. Tested with a scripted model and tried on real OpenAI runs on `order_items` of the dev seed: it settles implicit references from evidence and asks a human when the evidence stays weak ([observed runs](metadata/table-agent.md#observed-runs-dev-seed-order_items)).
+
+Next:
+1. **Resolve run, for one table** ([table-agent.md](metadata/table-agent.md#next-resolve-run-one-table)). After a harvest run a table is *done* (no question; it waits for the end steps), *waiting* (questions still open; left as it is) or *ready* (all answered or dismissed). Answering the last open question of a table makes it ready, and a ready table gets a resolve run with a fresh packet holding the first run's facts and the answers as `human_statement` evidence. A table whose harvest run ended with a `run_limit` question has no facts, so its resolve run covers the whole table, with the answer as table-level notes.
+2. **Execution mechanism**: who triggers harvest and resolve runs and when, UI, sync vs async. Not designed yet; a sync endpoint per table first.
+3. Loop the agent over all tables (order, progress).
+4. End steps: validation, cluster naming, rendering the documents.
 
 ## Decisions so far
 
@@ -14,14 +20,18 @@ Next: the **table agent** of [knowledge-harvest.md](knowledge-harvest.md) (non-d
 - **Questions to a human**: harvest will run from the UI, and the agent may ask the user about truly ambiguous cases.
 - **Table agents run one at a time.** No neighbour cards in the input; a `get_card(table)` tool will return a table's card (agent-written once processed, else deterministic).
 - **Wide tables** get compact column blocks plus one extra tool for a column's full block.
-- **Table agent** ([table-agent.md](metadata/table-agent.md)): provider-neutral (LLM stack later: Spring AI or langgraph4j, OpenAI). Final output is a structured output, validated by code. Tools: `list_tables`, `get_table`, `get_column`, `get_queries`, `compare_columns` (stored facts + a bounded inclusion test on the target), `set_edge`, `escalate_to_human`. No pattern search. The agent overwrites only its own earlier decisions.
+- **Table agent** ([table-agent.md](metadata/table-agent.md)): Spring AI `ChatModel` (OpenAI) with tool definitions only, inside a langgraph4j-core graph that executes tools and counts the budget; transport retries are separate from the agent budget; an exhausted budget ends in a forced `run_limit` question and no facts. Final output is a structured output, validated by code. Tools: `list_tables`, `get_table`, `get_column`, `get_queries`, `compare_columns` (stored facts + a bounded inclusion test on the target), `set_edge`, `escalate_to_human`. No pattern search. The agent overwrites only its own earlier decisions.
+- **Model API**: OpenAI Responses API (`OpenAiResponsesChatModel`): Chat Completions refused function tools together with `reasoning_effort`. Tokens recorded per run: prompt, completion and cached (prompt cache, about 70 % of input on real runs).
+- **Prompt stays short and generic**: SQL-expert persona, "you are given one table", do not assume the domain, look across the whole database before asking a human, no per-scenario examples, no budget numbers. Output has no `unit`, `related_columns` or `bridge` fields: what SQL needs about a value goes in the description; `bridge` is a table type.
+- **Edge confidence is code's, never the model's**: from the strongest evidence cited. Value inclusion counts as strong only for values chance cannot explain (uuids, prefixed ids, text codes with a letter, wide integer ranges, composite keys) → 0.85; small integer ids → at most 0.5; a join seen in queries or views → 0.9 (0.95 with strong values).
+- **Escalation threshold**: when, after exploring, the agent's confidence in something that matters for SQL stays below `delveq.agent.escalate-below` (0.8), it asks a human; `guess` and `guess_confidence` are required, so the human sees how sure it was.
 - **Escalated questions** (non-blocking queue): the agent leaves the asked item `pending`; an answer becomes `human_statement` evidence; a scoped resolve run (at most 2 rounds) settles the table; the next phase starts only when no question is open. Questions are keyed by names and survive a rebuild; their evidence is re-created from them before the agents run.
 
 ## Open issues
 
-- **Agent prompt must explain the packet notation.** The text form ([packet.md](metadata/packet.md#text-form-what-the-agent-reads)) is compact: the prompt needs a legend for ids (`f` / `e` / `g`, plus `q` for escalated questions), confidence in parentheses, `~` estimates, "none" lines vs missing lines, `values: hidden`, `st / calls` and share pairs, `N:1`, key positions, shape masks, join orientation, `links:`, and the compact lines of wide tables.
-
-- **Table agent, not designed yet**: run record, post-run validation and re-prompting, the resolve-run prompt, the output schema's fact fields, the prompt itself, scheduling order.
+- **Agent prompt legend** is in `prompts/table-agent-system.md`; `PromptLegendDevDbTest` fails when the packet renders a line kind the legend does not mention. Keep both in step when `PacketText` changes.
+- **Table agent, not built yet**: the resolve run (next), looping over all tables and their order, duplicate / looping tool-call detection, output guardrails.
+- **Table agent, seen on real runs**: `table_type` flips between runs (`event_log` / `current_state` for `order_items`); `value_aliases` sometimes lists values with empty aliases; with a value match alone the agent does not always test the other candidate tables (the 0.8 rule then makes it ask, which is acceptable).
 - **Persistence across full rebuilds**: escalated questions survive (see [table-agent.md](metadata/table-agent.md#escalated-questions)); the agent's own facts and edges are still lost by cascade and paid for again. Not designed yet.
 - **FK validation layer**: declared FKs are trusted at 1.0; `validated` (NOT VALID) is recorded so a later check can test them before the edge is created.
 - **Person names** without a name hint are not detected (name-only columns, names inside text). Planned: Microsoft Presidio sidecar called over HTTP; languages decided then. See [profiling.md](metadata/profiling.md).
