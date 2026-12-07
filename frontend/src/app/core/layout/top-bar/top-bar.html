@@ -14,7 +14,11 @@
 
 <nav>
   <a routerLink="/harvest" routerLinkActive="current">Harvest</a>
-  <a routerLink="/questions" routerLinkActive="current">Questions</a>
+  <a routerLink="/questions" routerLinkActive="current">Questions
+    @if (openQuestions()) {
+      <span class="pill tone-warning count">{{ openQuestions() }}</span>
+    }
+  </a>
   <a routerLink="/knowledge" routerLinkActive="current">Knowledge</a>
   <a routerLink="/chat" routerLinkActive="current">Chat <app-icon name="external" [size]="12" /></a>
 </nav>

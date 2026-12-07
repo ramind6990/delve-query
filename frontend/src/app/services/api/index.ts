@@ -6,3 +6,5 @@ export * from './harvest.api';
 export * from './harvest.models';
 export * from './pipeline.api';
 export * from './pipeline.models';
+export * from './questions.api';
+export * from './questions.models';

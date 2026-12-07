@@ -49,3 +49,17 @@ select {
 .muted { color: var(--text-muted); }
 .secondary { color: var(--text-secondary); }
 .num { font-variant-numeric: tabular-nums; text-align: right; }
+
+input[type='text'], textarea {
+  font: inherit;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+input[type='text'] { height: 32px; }
+textarea { resize: vertical; min-height: 64px; line-height: 1.45; }
+input[type='text']:focus, textarea:focus { outline: 2px solid var(--accent-bg); border-color: var(--accent); }
+button:disabled { opacity: 0.55; cursor: default; }

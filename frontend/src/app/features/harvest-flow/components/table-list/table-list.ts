@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { StatusBadge } from '../../../../shared/ui/status-badge/status-badge';
 import { CountPipe } from '../../../../shared/util/format.pipe';
@@ -7,7 +8,7 @@ import { TableRow } from '../../flow.models';
 /** Tables of a step in run order, with status and token use. The table being worked on is highlighted. */
 @Component({
   selector: 'app-table-list',
-  imports: [StatusBadge, CountPipe],
+  imports: [StatusBadge, CountPipe, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './table-list.html',
 })

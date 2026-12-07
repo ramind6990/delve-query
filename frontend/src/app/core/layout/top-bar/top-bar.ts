@@ -19,6 +19,7 @@ export class TopBar {
     const name = this.flow.overview()?.datasource;
     return name ? [name] : [];
   });
+  protected readonly openQuestions = computed(() => this.flow.overview()?.resolution.openQuestions ?? 0);
   protected readonly busyText = computed(() => {
     const busy = this.flow.busy();
     if (!busy) return '';

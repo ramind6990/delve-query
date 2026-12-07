@@ -35,7 +35,14 @@
         }
         <td><app-status-badge [status]="row.status" [label]="statusLabel(row)" /></td>
         @if (variant() === 'resolution') {
-          <td class="num">{{ row.open }}</td>
+          <td class="num">
+            @if (row.open) {
+              <a routerLink="/questions" [queryParams]="{ table: row.key }" (click)="$event.stopPropagation()"
+                 title="Answer in Questions">{{ row.open }} · answer</a>
+            } @else {
+              0
+            }
+          </td>
           <td class="num">{{ row.answered }}</td>
           <td class="num">{{ row.resolved }}</td>
           <td class="num">{{ row.resolveRounds }}</td>
