@@ -13,7 +13,7 @@ import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 
 /** A model that plays a script: each call takes the next step (which may throw). Records what it was sent. */
-class ScriptedLlm implements LlmClient {
+public class ScriptedLlm implements LlmClient {
 
     /** What one call received. */
     record Call(List<Message> messages, List<String> tools, boolean schema, String forcedTool) {
@@ -23,12 +23,12 @@ class ScriptedLlm implements LlmClient {
     private final List<Call> calls = new ArrayList<>();
     private final AtomicInteger ids = new AtomicInteger();
 
-    synchronized void reset() {
+    public synchronized void reset() {
         steps.clear();
         calls.clear();
     }
 
-    synchronized ScriptedLlm then(Function<List<Message>, Reply> step) {
+    public synchronized ScriptedLlm then(Function<List<Message>, Reply> step) {
         steps.add(step);
         return this;
     }
@@ -51,7 +51,7 @@ class ScriptedLlm implements LlmClient {
         return then(m -> new Reply(AssistantMessage.builder().content(content.apply(m)).build(), 100, 10, 0));
     }
 
-    ScriptedLlm thenThrow(RuntimeException e) {
+    public ScriptedLlm thenThrow(RuntimeException e) {
         return then(m -> {
             throw e;
         });

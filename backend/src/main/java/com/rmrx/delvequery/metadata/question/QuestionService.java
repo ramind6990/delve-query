@@ -35,8 +35,10 @@ public class QuestionService {
         }
     }
 
-    /** One stored answer: the question, its new status and its human statement ({@code e…}, null if stale). */
-    public record Answered(String question, String status, String evidence) {
+    /**
+     * One stored answer: the question, its new status, its human statement ({@code e…}, null if stale) and its table.
+     */
+    public record Answered(String question, String status, String evidence, String schemaName, String relationName) {
     }
 
     private final Databases databases;
@@ -101,7 +103,7 @@ public class QuestionService {
                 Question saved = questions.byIds(datasource, List.of(q.id())).getFirst();
                 Long evidence = statements.write(saved);
                 out.add(new Answered(q.ref(), evidence == null ? QuestionStatus.STALE.key() : status.key(),
-                        evidence == null ? null : "e" + evidence));
+                        evidence == null ? null : "e" + evidence, q.schemaName(), q.relationName()));
             }
         });
         return out;

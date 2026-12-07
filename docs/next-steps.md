@@ -6,11 +6,11 @@ The **table agent** of [knowledge-harvest.md](knowledge-harvest.md) is built for
 
 The **resolve run** for one table is built too ([table-agent.md](metadata/table-agent.md#as-built-answers-and-the-resolve-run)): humans answer questions through `POST /api/questions/answers` (each answer becomes `human_statement` evidence), a table with no open question and unused answers is *ready*, and `POST …/run?mode=resolve` reruns the agent scoped to what the answers are about. Tried on `order_items` of the dev seed.
 
+The **batch flow over all tables** is built ([table-agent.md](metadata/table-agent.md#as-built-the-batch-flow-over-all-tables)): metadata harvest and agent runs start in the background (202, then poll), one at a time; each table's state is stored in `batch_table` (parents-first order, refreshed on every run and answer); a re-harvest starts a new generation (all tables `not_run`, questions `stale`); `GET /api/pipeline` gives the four steps' status. The UI drives the loop. Tried on two tables of the dev seed.
+
 Next:
-1. **Trigger resolve runs** when a table becomes ready (now by hand).
-2. **Execution mechanism**: who triggers harvest and resolve runs and when, UI, sync vs async. Not designed yet; a sync endpoint per table first.
-3. Loop the agent over all tables (order, progress).
-4. End steps: validation, cluster naming, rendering the documents.
+1. **UI** for the flow (steps, table list, questions, results).
+2. End steps (agent inference): validation, cluster naming, rendering the documents.
 
 ## Decisions so far
 
@@ -32,10 +32,11 @@ Next:
 ## Open issues
 
 - **Agent prompt legend** is in `prompts/table-agent-system.md`; `PromptLegendDevDbTest` fails when the packet renders a line kind the legend does not mention. Keep both in step when `PacketText` changes.
-- **Table agent, not built yet**: automatic resolve trigger, looping over all tables and their order, duplicate / looping tool-call detection, output guardrails.
+- **Table agent, not built yet**: duplicate / looping tool-call detection, output guardrails, cancellation of a running run.
+- **Stale answers**: a re-harvest marks every question `stale`; their answers are kept but not used by the next harvest run yet.
 - **Table agent, seen on real runs**: `table_type` flips between runs (`event_log` / `current_state` for `order_items`); `value_aliases` sometimes lists values with empty aliases; with a value match alone the agent does not always test the other candidate tables (the 0.8 rule then makes it ask, which is acceptable).
 - **Persistence across full rebuilds**: escalated questions and their answers survive (see [table-agent.md](metadata/table-agent.md#escalated-questions)); `HumanStatements.rematerialize` re-creates their evidence but is not wired into a rebuild yet. The agent's own facts and edges are still lost by cascade and paid for again. Not designed yet.
 - **Resolve legend**: the resolve-only packet lines (`earlier`, `asked`, `why`, `answer`) are explained in `prompts/table-agent-resolve.md`; `PromptLegendDevDbTest` covers the harvest packet only.
 - **FK validation layer**: declared FKs are trusted at 1.0; `validated` (NOT VALID) is recorded so a later check can test them before the edge is created.
 - **Person names** without a name hint are not detected (name-only columns, names inside text). Planned: Microsoft Presidio sidecar called over HTTP; languages decided then. See [profiling.md](metadata/profiling.md).
-- **Whole-harvest lock** in `HarvestService`: required once harvest is triggered from the UI, together with progress events and cancellation.
+- **Lock is in memory** (`BatchLock`): one application instance only. Progress is polled (`harvest_run.stage`, `agent_run`); no events, no cancellation.

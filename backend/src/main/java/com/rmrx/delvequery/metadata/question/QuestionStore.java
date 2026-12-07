@@ -101,6 +101,12 @@ public class QuestionStore {
              SET status = :stale, evidence_id = NULL, updated_at = now() WHERE id = :id
             """;
 
+    /** Every question of a datasource not stale yet; the answer stays on the row. */
+    private static final String STALE_ALL = "UPDATE " + QUESTION + """
+             SET status = :stale, evidence_id = NULL, updated_at = now()
+            WHERE datasource = :datasource AND status <> :stale
+            """;
+
     /** Only answered or dismissed questions become resolved; a resolved one keeps its first resolving run. */
     private static final String RESOLVE = "UPDATE " + QUESTION + """
              SET status = :resolved, resolved_by = :runId, resolved_at = now(), updated_at = now()
@@ -258,6 +264,15 @@ public class QuestionStore {
 
     public void markStale(long id) {
         databases.app().update(SET_STALE, Map.of("id", id, "stale", QuestionStatus.STALE.key()));
+    }
+
+    /**
+     * A metadata re-harvest wipes what the agent wrote: every question of the datasource becomes {@code stale}
+     * (answers kept on the rows). Returns how many changed.
+     */
+    public int markAllStale(String datasource) {
+        return databases.app().update(STALE_ALL, Map.of("datasource", datasource,
+                "stale", QuestionStatus.STALE.key()));
     }
 
     /** Marks answered or dismissed questions {@code resolved} by a run; returns how many changed. */

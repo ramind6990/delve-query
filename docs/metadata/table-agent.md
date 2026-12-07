@@ -98,11 +98,11 @@ Lifecycle:
 1. The agent asks; the item stays `pending` in its output.
 2. A human answers or dismisses it (UI). Code writes one `human_statement` evidence on the subject (stage `human`, source `human_statement`, ranked above everything but the catalog), holding the question and the answer.
 3. When a table has no open question left, its resolve run settles the pending items. A dismissed question leads to `unresolved`, not a new question on the same topic.
-4. **Rebuild** (later): a catalog rebuild removes the evidence by cascade but keeps the questions. Before the agents run, answered and dismissed questions become `human_statement` evidence again; a question whose subject no longer exists becomes `stale`. Open questions stay open and are reused through the dedupe rule. The prompt treats human statements as authoritative, so the agent does not ask again.
+4. **Rebuild**: as built, a metadata re-harvest marks every question of the datasource `stale` (answers kept on the rows, not used yet; see [the batch flow](#as-built-the-batch-flow-over-all-tables)). The design below is for later: a catalog rebuild removes the evidence by cascade but keeps the questions. Before the agents run, answered and dismissed questions become `human_statement` evidence again; a question whose subject no longer exists becomes `stale`. Open questions stay open and are reused through the dedupe rule. The prompt treats human statements as authoritative, so the agent does not ask again.
 
 ## As built: graph, budgets, persistence
 
-Package `com.rmrx.delvequery.metadata.agent`. Entry: `TableAgent.run(schema, relation, mode)`, exposed as `POST /api/agent/tables/{schema}/{relation}/run?mode=harvest|resolve` (synchronous; returns the run summary). The resolve run is described [below](#as-built-answers-and-the-resolve-run).
+Package `com.rmrx.delvequery.metadata.agent`. Entry: `TableAgent.run(schema, relation, mode)` (synchronous, used by tests), split into `prepare` (checks, `agent_run` record) and `execute` (the graph). The API starts it in the background through the batch flow ([below](#as-built-the-batch-flow-over-all-tables)): `POST /api/agent/tables/{schema}/{relation}/run?mode=harvest|resolve` returns 202 with the run id. The resolve run is described [below](#as-built-answers-and-the-resolve-run).
 
 ### Graph
 
@@ -156,7 +156,7 @@ Structured output: `table` (table_type, grain, description, synonyms, soft_delet
 
 ### Run record
 
-`agent_run`: datasource, table, mode, status (`running`, `done`, `escalated`, `failed`), model, steps, tool calls, corrections, prompt / completion / cached tokens (cached = served from the provider's prompt cache, part of prompt tokens), last violations, error.
+`agent_run`: datasource, table, mode, status (`running`, `done`, `escalated`, `failed`), model, steps, tool calls, corrections, prompt / completion / cached tokens (cached = served from the provider's prompt cache, part of prompt tokens), last violations, error, `harvest_run_id` (its generation, below) and `result` (edges set, questions raised, `run_limit` question, facts written, questions resolved).
 
 ### Tests
 
@@ -196,13 +196,38 @@ Real runs on `public.order_items` of the dev seed (`backend/dev/sample-target.sq
 
 Harvest run 104 asked two questions: `pq2_id` (`yes_no`, guess `price_quotes.id` 0.68; it also set g121 unresolved, 0.5) and `gdu_no_repeat` (`text`, guess 0.45). Answering one left the table `waiting` (resolve refused, 409); the second made it `ready`. The resolve packet held the table section with the earlier table facts, the two scoped columns with their questions and answers, and nine one-line other columns. Resolve run 105: 3 model calls, 7 tool calls, 21 k tokens in (13 k cached). It replaced g121 by g123 (`active`, 0.95, citing the answer), which resolved q40 during the run; persist rewrote the table item and the two columns (both now cite their answers), kept the nine other columns' facts, and resolved q39. The table is then `done`; a second resolve and a new answer to a resolved question are refused.
 
+## As built: the batch flow over all tables
+
+Package `com.rmrx.delvequery.metadata.batch`. The UI shows four steps (metadata harvest → agent labeling → answer resolution → agent inference) and drives the loop itself: it starts one table, polls the run, then starts the next. Migration `V8__batch.sql`.
+
+- **Generation**: `harvest_run` records each metadata harvest (status, the stage it is in, error). The datasource's latest `done` harvest run is its current generation (`BatchSql.CURRENT_GENERATION`): `agent_run.harvest_run_id` is set to it when a run opens, and `TableStates` counts only the runs of it. A re-harvest wipes the agent's facts and edges by cascade, so every table goes back to `not_run`. `HarvestService` first marks every question of the datasource `stale` (answers stay on the rows; bringing them into a later harvest run comes later).
+- **`batch_table`**: one row per relation of the generation: level, kind, column count, status (`not_run`, `running`, `waiting`, `ready`, `exhausted`, `failed`, `done`), last run, question counts, resolve rounds. One writer: `BatchTables.refresh` recomputes a row with `TableStates` and is called when a run starts and ends, after answers are stored (once per table touched), and at startup recovery. `rebuild` writes all rows `not_run` after a done harvest. `exhausted` = ready but out of resolve rounds; `running` = a run of the table is in progress.
+- **Order**: `TableOrder`, parents first: Kahn levels over the declared-FK edges; the tables of a cycle (strongly connected component) share a level; self-references ignored. Lists come in `level, schema, name` order.
+- **One thing at a time**: `BatchLock` holds a single in-memory slot (a metadata harvest or one agent run) and a single background thread. `AgentRunner.start` checks before writing anything (a done harvest exists, the table has a row, a resolve run needs `ready`), opens the run while holding the slot, refreshes the row to `running`, runs the graph in the background and refreshes again at the end. `HarvestRunner.start` checks the target's prerequisites synchronously, then runs the stages in the background and rebuilds `batch_table`. Answers are refused (409) while a harvest runs. No cancellation: the UI stops starting the next table.
+- **Startup**: `StartupRecovery` marks runs left `running` (agent and harvest) `failed` and refreshes their tables.
+
+| Method | Path | Returns |
+|---|---|---|
+| POST | `/api/harvest` | 202 `{harvestRunId}`; 409 busy or prerequisite missing |
+| GET | `/api/harvest/runs/latest`, `/api/harvest/runs/{id}` | harvest run (status, stage, times, error) |
+| GET | `/api/pipeline` | what runs now, and each step's status (`locked`, `todo`, `running`, `done`, ...) with counts |
+| GET | `/api/agent/tables?step=labeling\|resolution` | `batch_table` rows in run order (labeling: all; resolution: waiting, ready, running, exhausted) |
+| POST | `/api/agent/tables/{schema}/{relation}/run?mode=` | 202 `{runId}`; 409 busy, not ready, or no harvest yet |
+| GET | `/api/agent/runs/{id}`, `/api/agent/runs?schema&relation&limit` | the run with its `result`, and its table's row |
+| POST | `/api/questions/answers` | the answers stored, plus the touched tables' rows |
+
+Step status in `/api/pipeline`: labeling is `done` when no table is `not_run` or `failed` and no harvest-mode run is going; resolution is `todo` while a table is `waiting` or `ready`, `done` once labeling is done and none is, `locked` before.
+
+**Tried on the dev seed** (two tables): harvest run 9 (11 s, 20 tables; `customers` level 0, `orders` 1, `order_items` 2). Labeling `orders` (run 124: 4 model calls, 7 tools, 35 k tokens in, 1 question) and `order_items` (run 125: 10 calls, 26 tools, 113 k tokens in, 4 edges, 2 questions): both `waiting`. Answering one of `order_items`' two questions kept it `waiting` (resolve refused, 409); answering the rest made both `ready`. Resolve runs 126 (`orders`, 1 call, q46 resolved) and 127 (`order_items`, 2 calls, 1 tool, edge g142, q47 and q48 resolved): both `done`, a further resolve refused (409).
+
 ## Vocabulary
 
 Added to `Vocabulary`: stages `agent`, `human`; evidence types `inclusion` (sample), `llm_judgment` (llm), `human_statement` (human_statement); edge kinds `inferred`, `polymorphic`, `jsonb`, `external`; edge statuses `rejected`, `unresolved`, `deprecated`; fact status `pending`; the agent's fact fields; enums `QuestionTopic`, `QuestionForm`, `QuestionStatus`, `TableType`, `ColumnRole`, `TimestampRole`, `RunMode`, `RunStatus`.
 
 ## Deferred
 
-- Triggering resolve runs automatically when a table becomes ready; looping over all tables and their order.
+- Cancelling a running agent run or harvest; a server-side loop over tables (the UI drives it now).
+- Bringing the answers of `stale` questions into a later harvest run.
 - Wiring `HumanStatements.rematerialize` into a full rebuild (the agent's own facts and edges are still lost by cascade).
 - Duplicate and looping tool-call detection (`ResponseGuardNode` TODO); output guardrails.
 - Persistence of the agent's own output across a rebuild (only questions survive for now).

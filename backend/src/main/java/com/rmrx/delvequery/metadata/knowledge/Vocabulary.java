@@ -187,6 +187,9 @@ public final class Vocabulary {
     /** Outcome of an agent run. {@code ESCALATED}: budget spent, a {@code run_limit} question was raised. */
     public enum RunStatus implements Keyed { RUNNING, DONE, ESCALATED, FAILED }
 
+    /** Outcome of a metadata harvest run (every deterministic stage of a datasource). */
+    public enum HarvestStatus implements Keyed { RUNNING, DONE, FAILED }
+
     /**
      * Every value above as a named SQL parameter of the same name ({@code :row_count} = {@code 'row_count'}),
      * so SQL refers to the vocabulary without repeating literals.
@@ -200,7 +203,7 @@ public final class Vocabulary {
                     KeyOrigin.values(), ValueSource.values(), EdgeKind.values(), EdgeStatus.values(),
                     Cardinality.values(), QuestionTopic.values(), QuestionForm.values(), QuestionStatus.values(),
                     TableType.values(), ColumnRole.values(), TimestampRole.values(), RunMode.values(),
-                    RunStatus.values())
+                    RunStatus.values(), HarvestStatus.values())
             .flatMap(Arrays::stream)
             .map(Keyed::key)
             .distinct()

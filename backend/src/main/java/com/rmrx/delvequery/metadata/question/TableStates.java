@@ -1,6 +1,7 @@
 package com.rmrx.delvequery.metadata.question;
 
 import static com.rmrx.delvequery.metadata.agent.store.AgentTables.RUN;
+import static com.rmrx.delvequery.metadata.batch.BatchSql.CURRENT_GENERATION;
 import static com.rmrx.delvequery.metadata.knowledge.FactStore.FACT;
 
 import java.util.HashMap;
@@ -19,25 +20,27 @@ import com.rmrx.delvequery.persistence.Databases;
 import com.rmrx.delvequery.persistence.Rows;
 import org.springframework.stereotype.Component;
 
-/** Computes a table's {@link TableState}. */
+/** Computes a table's {@link TableState}. Only agent runs of the current generation count. */
 @Component
 public class TableStates {
 
     private static final String LAST_RUN = """
             SELECT id, mode, status FROM %s
             WHERE datasource = :datasource AND schema_name = :schemaName AND relation_name = :relationName
+              AND harvest_run_id IS NOT DISTINCT FROM %s
             ORDER BY id DESC LIMIT 1
-            """.formatted(RUN);
+            """.formatted(RUN, CURRENT_GENERATION);
 
     /** Resolve runs that count as a round, since the last harvest run of the table. */
     private static final String ROUNDS = """
             SELECT count(*) FROM %1$s r
             WHERE r.datasource = :datasource AND r.schema_name = :schemaName AND r.relation_name = :relationName
               AND r.mode = :resolve AND r.status IN (:done, :escalated)
+              AND r.harvest_run_id IS NOT DISTINCT FROM %2$s
               AND r.id > coalesce((SELECT max(h.id) FROM %1$s h
                                    WHERE h.datasource = r.datasource AND h.schema_name = r.schema_name
                                      AND h.relation_name = r.relation_name AND h.mode = :harvest), 0)
-            """.formatted(RUN);
+            """.formatted(RUN, CURRENT_GENERATION);
 
     /** Question ids the table's pending agent facts wait on. */
     private static final String PENDING_ON = """
@@ -81,10 +84,12 @@ public class TableStates {
         Status status;
         if (last == null) {
             status = Status.NOT_RUN;
+        } else if (Vocabulary.RunStatus.RUNNING.key().equals(last.status())) {
+            status = Status.RUNNING;
         } else if (open > 0) {
             status = Status.WAITING;
         } else if (!inScope.isEmpty()) {
-            status = Status.READY;
+            status = rounds < props.resolveRounds() ? Status.READY : Status.EXHAUSTED;
         } else if (Vocabulary.RunStatus.FAILED.key().equals(last.status())) {
             status = Status.FAILED;
         } else {

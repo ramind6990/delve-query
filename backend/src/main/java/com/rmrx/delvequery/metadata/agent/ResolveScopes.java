@@ -51,14 +51,14 @@ public class ResolveScopes {
                               List<String> columns) {
         TableState state = states.of(datasource, schema, relation);
         String table = schema + "." + relation;
-        if (state.status() != TableState.Status.READY) {
-            throw new IllegalStateException(table + " is not ready for a resolve run (" + state.status()
-                                             .name().toLowerCase() + ": " + state.open() + " open, "
-                                             + state.inScope().size() + " answered and not used yet).");
-        }
-        if (!state.roundsLeft()) {
+        if (state.status() == TableState.Status.EXHAUSTED) {
             throw new IllegalStateException(table + " used its " + state.maxResolveRounds()
                                              + " resolve rounds since its harvest run.");
+        }
+        if (state.status() != TableState.Status.READY) {
+            throw new IllegalStateException(table + " is not ready for a resolve run (" + state.status().key()
+                                             + ": " + state.open() + " open, " + state.inScope().size()
+                                             + " answered and not used yet).");
         }
         List<Question> missing = state.inScope().stream().filter(q -> q.evidenceId() == null).toList();
         if (!missing.isEmpty()) {

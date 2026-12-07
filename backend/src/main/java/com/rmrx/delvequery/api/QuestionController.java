@@ -1,14 +1,20 @@
 package com.rmrx.delvequery.api;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import com.rmrx.delvequery.metadata.batch.BatchLock;
+import com.rmrx.delvequery.metadata.batch.BatchTables;
+import com.rmrx.delvequery.metadata.batch.BatchTables.BatchTable;
 import com.rmrx.delvequery.metadata.knowledge.Vocabulary.QuestionStatus;
 import com.rmrx.delvequery.metadata.question.Answer;
 import com.rmrx.delvequery.metadata.question.QuestionService;
 import com.rmrx.delvequery.metadata.question.QuestionService.AnswersRejected;
 import com.rmrx.delvequery.metadata.question.QuestionStore.Question;
 import com.rmrx.delvequery.metadata.question.TableState;
+import com.rmrx.delvequery.persistence.Databases;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,18 +25,32 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Escalated questions of the active datasource: list them, answer them, and see where a table stands. */
+/**
+ * Escalated questions of the active datasource: list them, answer them, and see where a table stands. Answering is
+ * refused (409) while a metadata harvest runs; after answering, the tables touched are refreshed in the batch flow
+ * (the last open question answered makes a table {@code ready}).
+ */
 @RestController
 public class QuestionController {
 
     private final QuestionService service;
+    private final BatchLock lock;
+    private final BatchTables tables;
+    private final Databases databases;
 
-    public QuestionController(QuestionService service) {
+    public QuestionController(QuestionService service, BatchLock lock, BatchTables tables, Databases databases) {
         this.service = service;
+        this.lock = lock;
+        this.tables = tables;
+        this.databases = databases;
     }
 
     /** Request body of {@code POST /api/questions/answers}. */
     public record AnswersRequest(String answeredBy, List<Answer> answers) {
+    }
+
+    /** The answers stored, and the tables they are on as the batch flow now sees them. */
+    public record AnswersResponse(List<QuestionService.Answered> answered, List<BatchTable> tables) {
     }
 
     @GetMapping("/api/questions")
@@ -52,8 +72,20 @@ public class QuestionController {
     }
 
     @PostMapping("/api/questions/answers")
-    public List<QuestionService.Answered> answer(@RequestBody AnswersRequest request) {
-        return service.answer(request.answers() == null ? List.of() : request.answers(), request.answeredBy());
+    public AnswersResponse answer(@RequestBody AnswersRequest request) {
+        if (lock.current().filter(b -> BatchLock.Busy.HARVEST.equals(b.kind())).isPresent()) {
+            throw new IllegalStateException("A metadata harvest is running: answer when it is done.");
+        }
+        List<QuestionService.Answered> answered =
+                service.answer(request.answers() == null ? List.of() : request.answers(), request.answeredBy());
+        String datasource = databases.activeName();
+        Set<List<String>> touched = new LinkedHashSet<>();
+        answered.forEach(a -> touched.add(List.of(a.schemaName(), a.relationName())));
+        List<BatchTable> rows = touched.stream().flatMap(t -> {
+            tables.refresh(datasource, t.get(0), t.get(1));
+            return tables.get(datasource, t.get(0), t.get(1)).stream();
+        }).toList();
+        return new AnswersResponse(answered, rows);
     }
 
     @GetMapping("/api/agent/tables/{schema}/{relation}/state")
@@ -65,6 +97,12 @@ public class QuestionController {
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Map<Long, List<String>> rejected(AnswersRejected e) {
         return e.problems();
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public String conflict(IllegalStateException e) {
+        return e.getMessage();
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

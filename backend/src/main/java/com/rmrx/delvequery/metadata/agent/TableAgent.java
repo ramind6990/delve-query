@@ -136,7 +136,7 @@ public class TableAgent {
         return messages.stream().map(m -> m.getText()).toList();
     }
 
-    /** Runs the agent on a table of the active datasource. */
+    /** Runs the agent on a table of the active datasource, synchronously. */
     public Result run(String schema, String relation, RunMode mode) {
         return run(schema, relation, mode, null);
     }
@@ -146,6 +146,16 @@ public class TableAgent {
      * ({@link IllegalStateException}) unless the table is ready and has resolve rounds left.
      */
     Result run(String schema, String relation, RunMode mode, AgentProperties.Limits limits) {
+        return execute(prepare(schema, relation, mode, limits));
+    }
+
+    /**
+     * The checks and the {@code agent_run} record of a run, without running it: the table must exist and, for a
+     * resolve run, be ready with rounds left ({@link IllegalStateException}). {@link #execute} runs it.
+     *
+     * @param limits null = the configured budget for the columns the output covers
+     */
+    public RunInfo prepare(String schema, String relation, RunMode mode, AgentProperties.Limits limits) {
         String datasource = databases.activeName();
         CatalogLookup.Relation r = catalog.find(datasource, schema, relation)
                 .orElseThrow(() -> new NoSuchElementException("No relation " + schema + "." + relation + " in "
@@ -155,10 +165,16 @@ public class TableAgent {
                 ? scopes.build(datasource, schema, relation, r.id(), columns) : null;
         long runId = runs.open(datasource, schema, relation, mode, llm.model());
         RunInfo probe = new RunInfo(runId, datasource, schema, relation, r.id(), r.kind(), mode, columns, null, scope);
-        RunInfo run = new RunInfo(runId, datasource, schema, relation, r.id(), r.kind(), mode, columns,
+        return new RunInfo(runId, datasource, schema, relation, r.id(), r.kind(), mode, columns,
                 limits != null ? limits : props.budget().forColumns(probe.outputColumns().size()), scope);
-        log.info("Agent run {} ({}) on {} ({} columns{}, budget {})", runId, mode.key(), run.qualified(),
-                columns.size(), scope == null ? "" : ", " + run.outputColumns().size() + " in scope, questions "
+    }
+
+    /** Runs a {@link #prepare prepared} run to its end and closes its record. */
+    public Result execute(RunInfo run) {
+        long runId = run.runId();
+        ResolveScope scope = run.resolve();
+        log.info("Agent run {} ({}) on {} ({} columns{}, budget {})", runId, run.mode().key(), run.qualified(),
+                run.columns().size(), scope == null ? "" : ", " + run.outputColumns().size() + " in scope, questions "
                 + scope.questions().stream().map(q -> q.ref()).toList(), run.limits());
 
         Map<String, Object> input = new HashMap<>();
@@ -169,22 +185,26 @@ public class TableAgent {
                     .orElseThrow(() -> new IllegalStateException("The graph returned no state"));
         } catch (RuntimeException e) {
             log.error("Agent run {} on {} failed", runId, run.qualified(), e);
-            runs.finish(runId, RunStatus.FAILED, new AgentRunStore.Usage(0, 0, 0, 0, 0, 0), List.of(), e.toString());
+            runs.finish(runId, RunStatus.FAILED, new AgentRunStore.Usage(0, 0, 0, 0, 0, 0), List.of(), e.toString(),
+                    AgentRunStore.Outcome.NONE);
             return new Result(runId, run.qualified(), RunStatus.FAILED, 0, 0, 0, 0, 0, 0, List.of(), List.of(), null, 0,
                     List.of(), List.of(), e.toString());
         }
         RunStatus status = state.status() == RunStatus.RUNNING ? RunStatus.FAILED : state.status();
         String error = state.status() == RunStatus.RUNNING ? "The graph ended without an outcome" : state.error();
-        runs.finish(runId, status, new AgentRunStore.Usage(state.llmCalls(), state.toolCalls(), state.retries(),
-                state.promptTokens(), state.completionTokens(), state.cachedTokens()), state.violations(), error);
         int facts = state.<Integer>value(PersistNode.FACTS).orElse(0);
         Set<Long> resolved = new LinkedHashSet<>(state.resolved());
         resolved.addAll(state.<List<Long>>value(PersistNode.RESOLVED_AT_PERSIST).orElse(List.of()));
+        AgentRunStore.Outcome outcome = new AgentRunStore.Outcome(state.edges(),
+                state.questions().stream().map(q -> q.ref()).distinct().toList(), state.runLimitQuestion(), facts,
+                resolved.stream().map(id -> "q" + id).toList());
+        runs.finish(runId, status, new AgentRunStore.Usage(state.llmCalls(), state.toolCalls(), state.retries(),
+                state.promptTokens(), state.completionTokens(), state.cachedTokens()), state.violations(), error,
+                outcome);
         log.info("Agent run {} on {}: {} ({} model calls, {} tool calls, {} corrections, {} facts)", runId,
                 run.qualified(), status.key(), state.llmCalls(), state.toolCalls(), state.retries(), facts);
         return new Result(runId, run.qualified(), status, state.llmCalls(), state.toolCalls(), state.retries(),
-                state.promptTokens(), state.completionTokens(), state.cachedTokens(), state.edges(),
-                state.questions().stream().map(q -> q.ref()).distinct().toList(), state.runLimitQuestion(), facts,
-                resolved.stream().map(id -> "q" + id).toList(), state.violations(), error);
+                state.promptTokens(), state.completionTokens(), state.cachedTokens(), outcome.edges(),
+                outcome.questions(), outcome.runLimitQuestion(), facts, outcome.resolved(), state.violations(), error);
     }
 }
