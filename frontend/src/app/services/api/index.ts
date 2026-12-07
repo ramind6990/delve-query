@@ -4,6 +4,8 @@ export * from './documents.api';
 export * from './documents.models';
 export * from './harvest.api';
 export * from './harvest.models';
+export * from './knowledge.api';
+export * from './knowledge.models';
 export * from './pipeline.api';
 export * from './pipeline.models';
 export * from './questions.api';

@@ -12,6 +12,7 @@ const ICONS = {
   'chevron-right': ['M9 6l6 6-6 6'],
   'chevron-down': ['M6 9l6 6 6-6'],
   table: ['M4 5h16v14H4z', 'M4 10h16', 'M10 10v9'],
+  column: ['M4 5h16v14H4z', 'M10 5v14', 'M14 5v14'],
   play: ['M7 4v16l13-8z'],
   pause: ['M7 5h3v14H7z', 'M14 5h3v14h-3z'],
   refresh: ['M20 11A8 8 0 0 0 4.9 7', 'M4 3v4h4', 'M4 13a8 8 0 0 0 15.1 4', 'M20 21v-4h-4'],
