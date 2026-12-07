@@ -4,8 +4,10 @@ Collection stages 1–4 are built and checked ([catalog](metadata/catalog.md), [
 
 The **table agent** of [knowledge-harvest.md](knowledge-harvest.md) is built for one table, harvest run only ([metadata/table-agent.md](metadata/table-agent.md#as-built-graph-budgets-persistence)): graph, seven tools, output validation, forced `run_limit` escalation, persistence, `POST /api/agent/tables/{schema}/{relation}/run`. Tested with a scripted model and tried on real OpenAI runs on `order_items` of the dev seed: it settles implicit references from evidence and asks a human when the evidence stays weak ([observed runs](metadata/table-agent.md#observed-runs-dev-seed-order_items)).
 
+The **resolve run** for one table is built too ([table-agent.md](metadata/table-agent.md#as-built-answers-and-the-resolve-run)): humans answer questions through `POST /api/questions/answers` (each answer becomes `human_statement` evidence), a table with no open question and unused answers is *ready*, and `POST …/run?mode=resolve` reruns the agent scoped to what the answers are about. Tried on `order_items` of the dev seed.
+
 Next:
-1. **Resolve run, for one table** ([table-agent.md](metadata/table-agent.md#next-resolve-run-one-table)). After a harvest run a table is *done* (no question; it waits for the end steps), *waiting* (questions still open; left as it is) or *ready* (all answered or dismissed). Answering the last open question of a table makes it ready, and a ready table gets a resolve run with a fresh packet holding the first run's facts and the answers as `human_statement` evidence. A table whose harvest run ended with a `run_limit` question has no facts, so its resolve run covers the whole table, with the answer as table-level notes.
+1. **Trigger resolve runs** when a table becomes ready (now by hand).
 2. **Execution mechanism**: who triggers harvest and resolve runs and when, UI, sync vs async. Not designed yet; a sync endpoint per table first.
 3. Loop the agent over all tables (order, progress).
 4. End steps: validation, cluster naming, rendering the documents.
@@ -30,9 +32,10 @@ Next:
 ## Open issues
 
 - **Agent prompt legend** is in `prompts/table-agent-system.md`; `PromptLegendDevDbTest` fails when the packet renders a line kind the legend does not mention. Keep both in step when `PacketText` changes.
-- **Table agent, not built yet**: the resolve run (next), looping over all tables and their order, duplicate / looping tool-call detection, output guardrails.
+- **Table agent, not built yet**: automatic resolve trigger, looping over all tables and their order, duplicate / looping tool-call detection, output guardrails.
 - **Table agent, seen on real runs**: `table_type` flips between runs (`event_log` / `current_state` for `order_items`); `value_aliases` sometimes lists values with empty aliases; with a value match alone the agent does not always test the other candidate tables (the 0.8 rule then makes it ask, which is acceptable).
-- **Persistence across full rebuilds**: escalated questions survive (see [table-agent.md](metadata/table-agent.md#escalated-questions)); the agent's own facts and edges are still lost by cascade and paid for again. Not designed yet.
+- **Persistence across full rebuilds**: escalated questions and their answers survive (see [table-agent.md](metadata/table-agent.md#escalated-questions)); `HumanStatements.rematerialize` re-creates their evidence but is not wired into a rebuild yet. The agent's own facts and edges are still lost by cascade and paid for again. Not designed yet.
+- **Resolve legend**: the resolve-only packet lines (`earlier`, `asked`, `why`, `answer`) are explained in `prompts/table-agent-resolve.md`; `PromptLegendDevDbTest` covers the harvest packet only.
 - **FK validation layer**: declared FKs are trusted at 1.0; `validated` (NOT VALID) is recorded so a later check can test them before the edge is created.
 - **Person names** without a name hint are not detected (name-only columns, names inside text). Planned: Microsoft Presidio sidecar called over HTTP; languages decided then. See [profiling.md](metadata/profiling.md).
 - **Whole-harvest lock** in `HarvestService`: required once harvest is triggered from the UI, together with progress events and cancellation.

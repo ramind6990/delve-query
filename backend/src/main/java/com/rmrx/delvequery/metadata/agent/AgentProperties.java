@@ -11,13 +11,15 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * {@code medium}, {@code high}, … as the model accepts). Budgets scale with the table's column count
  * ({@link Budget#forColumns}), so a wide table is not starved; the defaults are generous starting points.
  * {@code escalateBelow}: the prompt's rule of thumb, ask a human when the agent's confidence in something that matters
- * for SQL stays below it after exploring.
+ * for SQL stays below it after exploring. {@code resolveRounds}: resolve runs per table after a harvest run; the last
+ * one may not ask again.
  */
 @ConfigurationProperties("delveq.agent")
 public record AgentProperties(
         Double temperature,
         String reasoningEffort,
         @DefaultValue("0.8") double escalateBelow,
+        @DefaultValue("2") int resolveRounds,
         @DefaultValue Budget budget,
         @DefaultValue LlmRetry llmRetry,
         @DefaultValue Compare compare) {

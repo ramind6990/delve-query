@@ -4,6 +4,7 @@ import static com.rmrx.delvequery.metadata.knowledge.FactStore.EVIDENCE;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,7 @@ import com.rmrx.delvequery.metadata.knowledge.Vocabulary.EdgeKind;
 import com.rmrx.delvequery.metadata.knowledge.Vocabulary.EdgeStatus;
 import com.rmrx.delvequery.metadata.knowledge.Vocabulary.EvidenceType;
 import com.rmrx.delvequery.metadata.knowledge.Vocabulary.Stage;
+import com.rmrx.delvequery.metadata.question.QuestionStore;
 import com.rmrx.delvequery.persistence.Databases;
 import com.rmrx.delvequery.persistence.Db;
 import com.rmrx.delvequery.persistence.Rows;
@@ -26,7 +28,9 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * {@code set_edge}: writes (or replaces) one of the agent's edges from this table, after checking it. Code computes
- * cardinality and confidence; the agent decides kind and status. Declared and human edges cannot be replaced.
+ * cardinality and confidence; the agent decides kind and status. Declared and human edges cannot be replaced, nor can
+ * the agent's own edge that rests on a human statement unless the new one cites one too. In a resolve run a final edge
+ * citing an answer settles that question ({@code resolved}) at once.
  */
 @Component
 public class SetEdgeTool implements AgentTool {
@@ -51,8 +55,11 @@ public class SetEdgeTool implements AgentTool {
     private final CatalogLookup catalog;
     private final Citations citations;
     private final ObjectMapper json;
+    private final QuestionStore questions;
 
-    public SetEdgeTool(Databases databases, CatalogLookup catalog, Citations citations, ObjectMapper json) {
+    public SetEdgeTool(Databases databases, CatalogLookup catalog, Citations citations, ObjectMapper json,
+                       QuestionStore questions) {
+        this.questions = questions;
         this.databases = databases;
         this.catalog = catalog;
         this.citations = citations;
@@ -200,7 +207,12 @@ public class SetEdgeTool implements AgentTool {
                                           + "wrong, ask a human (topic conflict).");
                 }
                 boolean sameCondition = condition == null ? e.condition() == null : condition.equals(e.condition());
-                if (ours && (kind != EdgeKind.POLYMORPHIC || sameCondition || e.condition() == null)) {
+                boolean replaces = ours && (kind != EdgeKind.POLYMORPHIC || sameCondition || e.condition() == null);
+                if (replaces && e.human() && !cited.types().contains(EvidenceType.HUMAN_STATEMENT.key())) {
+                    throw new ToolRefusal("g" + e.id() + " rests on a human statement; replace it only citing a "
+                                          + "human statement (an answer e…), or ask a human (topic conflict).");
+                }
+                if (replaces) {
                     app.update(AgentToolQueries.DELETE_EDGE, Map.of("id", e.id()));
                     replaced[0] = e.id();
                 }
@@ -217,7 +229,29 @@ public class SetEdgeTool implements AgentTool {
                       + kind.key() + (condition == null ? "" : " [" + condition + "]")
                       + (path == null ? "" : " [path " + path + "]")
                       + ", " + status.key() + ", confidence " + confidence + ".";
-        return new ToolResult(text, null, id[0]);
+        List<Long> resolved = resolveAnswered(run, childColumns, status, cited);
+        if (!resolved.isEmpty()) {
+            text += " It settles " + String.join(", ", resolved.stream().map(q -> "q" + q).toList()) + ".";
+        }
+        return new ToolResult(text, null, id[0], resolved);
+    }
+
+    /**
+     * In a resolve run, an edge that is final ({@code active}, {@code rejected} or {@code deprecated}) and cites the
+     * answer of a question about the table or one of its child columns settles that question at once.
+     */
+    private List<Long> resolveAnswered(RunInfo run, List<String> childColumns, EdgeStatus status,
+                                       Citations.Resolved cited) {
+        if (run.resolve() == null || status == EdgeStatus.UNRESOLVED) {
+            return List.of();
+        }
+        Set<Long> evidence = new HashSet<>(cited.evidenceIds());
+        List<Long> settled = run.resolve().questions().stream()
+                .filter(q -> q.evidenceId() != null && evidence.contains(q.evidenceId()))
+                .filter(q -> q.columnName() == null || childColumns.contains(q.columnName()))
+                .map(QuestionStore.Question::id).toList();
+        questions.markResolved(settled, run.runId());
+        return settled;
     }
 
     /** Confidence from the strongest evidence cited (code decides, never the agent). */
@@ -377,6 +411,6 @@ public class SetEdgeTool implements AgentTool {
         return columns.size() == 1 ? columns.getFirst() : "(" + String.join(", ", columns) + ")";
     }
 
-    record Existing(long id, String stage, String kind, String status, String condition) {
+    record Existing(long id, String stage, String kind, String status, String condition, boolean human) {
     }
 }

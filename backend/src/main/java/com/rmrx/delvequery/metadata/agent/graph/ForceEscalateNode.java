@@ -10,7 +10,7 @@ import com.rmrx.delvequery.metadata.agent.RunInfo;
 import com.rmrx.delvequery.metadata.agent.llm.LlmClient;
 import com.rmrx.delvequery.metadata.agent.llm.RetryingLlm;
 import com.rmrx.delvequery.metadata.agent.prompt.PromptBuilder;
-import com.rmrx.delvequery.metadata.agent.store.QuestionStore;
+import com.rmrx.delvequery.metadata.question.QuestionStore;
 import com.rmrx.delvequery.metadata.agent.tool.EscalateTool;
 import com.rmrx.delvequery.metadata.knowledge.Vocabulary.RunStatus;
 import org.bsc.langgraph4j.action.NodeAction;

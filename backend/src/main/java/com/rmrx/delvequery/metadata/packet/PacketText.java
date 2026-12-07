@@ -38,8 +38,43 @@ public final class PacketText {
     private PacketText() {
     }
 
+    /**
+     * Lines a caller adds to the rendered packet (the resolve run: the agent's earlier output and the humans'
+     * answers). Every method may return nothing.
+     */
+    public interface Extras {
+
+        /** After the table lines. */
+        default List<String> table() {
+            return List.of();
+        }
+
+        /** The heading of the columns section. */
+        default String columnsHeading() {
+            return "# COLUMNS";
+        }
+
+        /** After the block (or compact line) of a column. */
+        default List<String> column(String name) {
+            return List.of();
+        }
+
+        /** A last section after the columns, preceded by a blank line when not empty. */
+        default List<String> tail() {
+            return List.of();
+        }
+    }
+
+    private static final Extras NONE = new Extras() {
+    };
+
     /** The whole packet as text. */
     public static String render(JsonNode packet) {
+        return render(packet, NONE);
+    }
+
+    /** The whole packet as text, with a caller's extra lines. */
+    public static String render(JsonNode packet, Extras extras) {
         Lines out = new Lines();
         JsonNode header = packet.path("header");
         JsonNode table = packet.path("table");
@@ -51,19 +86,26 @@ public final class PacketText {
                 header.path("relation").asString(), table.path("kind").asString(), header.path("columns").asString(),
                 wide ? " · wide: compact columns, full block on request" : ""));
         tableLines(out, table, facts, queried);
+        extras.table().forEach(out::add);
 
         out.blank();
         out.add("# RELATIONSHIPS");
         relationshipLines(out, packet.path("relationships"));
 
         out.blank();
-        out.add("# COLUMNS");
+        out.add(extras.columnsHeading());
         for (JsonNode column : packet.path("columns")) {
             if (wide) {
                 out.add(compactColumn(column));
             } else {
                 columnLines(out, column, queried);
             }
+            extras.column(column.path("name").asString()).forEach(out::add);
+        }
+        List<String> tail = extras.tail();
+        if (!tail.isEmpty()) {
+            out.blank();
+            tail.forEach(out::add);
         }
         return out.toString();
     }

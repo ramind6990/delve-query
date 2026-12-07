@@ -5,7 +5,7 @@ import java.util.Optional;
 
 import com.rmrx.delvequery.metadata.agent.Citations;
 import com.rmrx.delvequery.metadata.agent.RunInfo;
-import com.rmrx.delvequery.metadata.agent.store.QuestionStore;
+import com.rmrx.delvequery.metadata.question.QuestionStore;
 import com.rmrx.delvequery.metadata.knowledge.Vocabulary.QuestionForm;
 import com.rmrx.delvequery.metadata.knowledge.Vocabulary.QuestionTopic;
 import org.springframework.stereotype.Component;
@@ -16,7 +16,7 @@ import tools.jackson.databind.node.ArrayNode;
 /**
  * {@code escalate_to_human}: puts a genuinely ambiguous point to a human and returns the question id. Limits: the
  * run's question budget; an open question on the same subject and topic is returned instead of a new one; a point a
- * human already settled is not asked again.
+ * human already settled is not asked again; none in the last resolve round.
  */
 @Component
 public class EscalateTool implements AgentTool {
@@ -74,6 +74,10 @@ public class EscalateTool implements AgentTool {
     @Override
     public ToolResult execute(JsonNode args, ToolContext ctx) {
         RunInfo run = ctx.run();
+        if (run.resolve() != null && run.resolve().lastRound()) {
+            throw new ToolRefusal("This is the last resolve round: no more questions. Decide with an honest "
+                                  + "confidence, or leave the reference unresolved.");
+        }
         String column = ToolArgs.optText(args, "column");
         if (column != null && !run.columns().contains(column)) {
             throw new ToolRefusal("No column '" + column + "' in " + run.qualified() + ". Ask about one of its columns "

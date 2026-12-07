@@ -1,6 +1,6 @@
 # Table agent (design)
 
-The table agent turns one table's packet ([packet.md](packet.md)) into semantic facts on the table and its columns, and into edges for the references it finds. It is step 2 of [knowledge-harvest.md](../knowledge-harvest.md). This document fixes its **tools**, its **questions to a human** (escalated questions) and, [as built](#as-built-graph-budgets-persistence), the graph that runs it on one table (harvest run), tried on real OpenAI runs ([observed runs](#observed-runs-dev-seed-order_items)). Next: [the resolve run for one table](#next-resolve-run-one-table). Not built yet: looping over all tables, scheduling order.
+The table agent turns one table's packet ([packet.md](packet.md)) into semantic facts on the table and its columns, and into edges for the references it finds. It is step 2 of [knowledge-harvest.md](../knowledge-harvest.md). This document fixes its **tools**, its **questions to a human** (escalated questions) and, [as built](#as-built-graph-budgets-persistence), the graph that runs it on one table (harvest run), tried on real OpenAI runs ([observed runs](#observed-runs-dev-seed-order_items)), and [the resolve run](#as-built-answers-and-the-resolve-run) that settles a table once humans answered its questions. Not built yet: triggering resolve runs automatically, looping over all tables, scheduling order.
 
 ## Decisions
 
@@ -16,8 +16,8 @@ The table agent turns one table's packet ([packet.md](packet.md)) into semantic 
   - **waiting**: some question is still open. Nothing runs; the table is left as it is.
   - **ready to resolve**: every question is answered or dismissed. Answering the last open question of a table is what makes it ready.
 
-  A ready table gets a resolve run: the agent runs again on that table with a different prompt and a **fresh packet**, which holds the first run's facts (pending ones included) and the answers as `human_statement` evidence. The run is scoped to the pending items and what the answers touch; human statements are authoritative. It may ask again; at most **2 resolve rounds** per table, then what is still open becomes `unresolved`. How runs are triggered (sync endpoint, UI, events) is designed later.
-- **`run_limit` case.** A harvest run that spent its budget ends `escalated` with one table-level `run_limit` question and **no facts**. Once that question (and any other open one) is answered, the resolve run covers the **whole table**, not just pending items, since nothing was settled yet. The answer goes into the prompt as table-level human notes, together with the edges and questions that run wrote before it stopped. A resolve run can itself hit `run_limit`; that counts as a round.
+  A ready table gets a resolve run: the same graph, tools and system prompt (plus a resolve section) with a **fresh packet** holding the agent's earlier output and, after the table and each column, the questions it asked with the answers (as `human_statement` evidence). The run is scoped to the columns the answers and pending items are about; human statements are authoritative. It may ask again, except in the last of at most **2 resolve rounds** per table. Resolve runs are started by hand (endpoint) for now; triggering them is designed later. A checkpointed harvest graph resumed with the answers was considered and rejected: Spring AI messages are not serializable, the transcript's ids die with a rebuild, a `run_limit` transcript is the largest context, and hours later the prompt cache is cold.
+- **`run_limit` case.** A harvest run that spent its budget ends `escalated` with one table-level `run_limit` question and **no facts**. Once that question (and any other open one) is answered, the resolve run covers the **whole table** (full packet, every column in the output), since nothing was settled yet. The answer is shown after the table section as the human's notes for the run; the edges that run wrote before it stopped are in the packet's relationships. A resolve run can itself hit `run_limit`; that counts as a round.
 - **Gate.** The next phase (clustering, cards) starts only when no escalated question is open.
 
 ## Tools
@@ -88,9 +88,10 @@ Record `escalated_question`, keyed by names with **no foreign key to the catalog
 | `id`, `datasource`, `schema_name`, `relation_name`, `column_name` | subject (`column_name` null = the table) |
 | `topic`, `form`, `question`, `context`, `options`, `allow_other`, `guess`, `guess_confidence` | as asked |
 | `evidence_ids` | ids cited when asking; `context` keeps the text, since the ids die with a rebuild |
-| `status` | `open`, `answered`, `dismissed` ("I don't know"), `stale` (subject gone after a rebuild) |
+| `status` | `open` → `answered` / `dismissed` ("I don't know") → `resolved` (a resolve run used it); `stale` (subject gone after a rebuild) |
 | `answer` | `{choice \| text \| yes_no, note}` |
-| `answered_by`, `answered_at`, `raised_by`, `resolved_by` | who answered and when; the runs that asked and settled it |
+| `answered_by`, `answered_at`, `raised_by`, `resolved_by`, `resolved_at` | who answered and when; the runs that asked and settled it |
+| `evidence_id` | its `human_statement` evidence (`ON DELETE SET NULL`: a rebuild nulls it, the evidence is re-created from the question) |
 
 Lifecycle:
 
@@ -101,7 +102,7 @@ Lifecycle:
 
 ## As built: graph, budgets, persistence
 
-Package `com.rmrx.delvequery.metadata.agent`. Entry: `TableAgent.run(schema, relation, mode)`, exposed as `POST /api/agent/tables/{schema}/{relation}/run` (synchronous; returns the run summary). Only `mode = harvest` is wired; the state, prompt and `agent_run` carry the mode for the resolve run.
+Package `com.rmrx.delvequery.metadata.agent`. Entry: `TableAgent.run(schema, relation, mode)`, exposed as `POST /api/agent/tables/{schema}/{relation}/run?mode=harvest|resolve` (synchronous; returns the run summary). The resolve run is described [below](#as-built-answers-and-the-resolve-run).
 
 ### Graph
 
@@ -172,16 +173,28 @@ Real runs on `public.order_items` of the dev seed (`backend/dev/sample-target.sq
 - **Cost.** 4–7 model calls, 5–16 tool calls, 20–66 k tokens in (about 70 % served from the prompt cache; the first call has none), 2.5–4.4 k out, 20–30 s per run.
 - **Instabilities** (not fixed): `table_type` of `order_items` flips between `event_log` and `current_state` across runs; `value_aliases` sometimes lists values with empty aliases; with a value match alone the agent does not always test the other candidate tables.
 
-## Next: resolve run (one table)
+## As built: answers and the resolve run
 
-The flow is in [Decisions](#decisions) (*Resolve run*, *`run_limit` case*). For one table, on demand; looping and triggering come later. Pieces, design open:
+### Answering (package `metadata.question`)
 
-1. **Answer or dismiss a question** (API). Code sets the question `answered` / `dismissed` and writes one `human_statement` evidence on its subject (question and answer).
-2. **Table state after a run**: done / waiting / ready, from the table's questions. Answering the last open question makes the table ready.
-3. **`RunMode.RESOLVE`** wired in `TableAgent.run` (only `harvest` is today): its own prompt (`prompts/table-agent-resolve.md`), scoped to the pending items and what the answers touch, or the whole table after a `run_limit` question.
-4. **Packet** for the resolve run: human statements and the agent's pending facts shown, with legend lines for them (`PromptLegendDevDbTest`).
-5. **Bookkeeping**: questions get `resolved_by`; the run record carries the mode; the round count per table is enforced (2).
-6. **Trigger**: a sync endpoint first; the execution mechanism (UI, async, events) later.
+- `POST /api/questions/answers` `{answeredBy, answers: [{questionId, yesNo | choice | text, note, dismiss}]}`: one or many answers, all or none. `AnswerValidator` checks each against the question's form: `yes_no` → `yesNo`; `choice` → one of the option labels, or `other` with `text`; `text` (and `run_limit`) → `text`; `dismiss: true` takes no answer. Only `open`, `answered` or `dismissed` questions can be answered (an answer can be changed until a resolve run used it). 400 lists the problems per question id.
+- Stored on the question as `answer` JSON (`{"yes_no": true}`, `{"choice": …}`, `{"choice": "other", "text": …}`, `{"text": …}`, `{"dismissed": true}`, each with an optional `note`), status `answered` / `dismissed`.
+- `HumanStatements.write` creates one `human_statement` evidence (stage `human`) on the subject: question, options, the agent's guess and the answer; its id goes to `escalated_question.evidence_id`. A changed answer replaces it. The same call is the rebuild path: `rematerialize(datasource)` re-creates the missing ones (subject gone → `stale`); not wired into a rebuild yet.
+- `GET /api/questions?schema&relation&status`; `GET /api/agent/tables/{schema}/{relation}/state`: `TableStates` computes `not_run`, `waiting` (a question open), `ready` (none open; some answered or dismissed and not resolved, or a resolved one a fact is still pending on), `failed` (last run failed), `done`, plus the resolve rounds used.
+
+### Resolve run
+
+- `POST …/run?mode=resolve`: refused (409) unless the table is `ready` and has rounds left (`delveq.agent.resolve-rounds`, 2; a round is a resolve run ending `done` or `escalated` after the last harvest run). `GET …/resolve-preview` returns the system prompt and the packet the run would get, without running it.
+- **Scope** (`ResolveScopes` → `ResolveScope` in `RunInfo`): the in-scope questions; the columns they are about plus columns with `pending` agent facts; `wholeTable` when a `run_limit` question is in scope or the agent has no facts on the table (then every column). Budget from the scoped column count. Last round: `escalate_to_human` refuses.
+- **Packet** (`ResolvePacket`, through `PacketText.Extras`): the harvest table and relationships sections, then `earlier <field>: …` lines (the agent's table facts with ids, `pending on q…`) and the table-level questions; `# COLUMNS IN SCOPE (n of N)` with each column's full block, its `earlier` lines and its questions (`asked q… (topic, form): …` with options and guess, `why:` the context, `answer q… [e…] by …: …`); `# OTHER COLUMNS`, one line each (type · role · description, with fact ids). A whole-table run gets `# COLUMNS` with every column. The agent's own facts are no longer rendered as plain fact lines in any packet (they show only as `earlier` lines and in `get_table`'s agent summary).
+- **Prompt**: the system prompt plus `prompts/table-agent-resolve.md`: answers are authoritative, settle what each is about and cite its `e…`; the earlier output may be overwritten or returned unchanged; a dismissed question is decided with an honest confidence (or the edge left `unresolved`) and not asked again; ask again only for a new point an answer opens; legend of the extra lines.
+- **Validation** (`OutputValidator`): the output covers exactly the scoped columns (all for `wholeTable`) and the table item; a field pending on an answered question is refused; **every answer is used**: settled by an edge in this run, or cited (`e…` or `q…`) by its subject's item, or its subject's item is pending on a new question. Otherwise the feedback names the answer to cite; corrections spent → forced `run_limit` as in harvest.
+- **Resolving**: a final edge (`active`, `rejected`, `deprecated`) whose `set_edge` cites an answer about the table or one of its child columns marks that question `resolved` at once (`resolved_by` = the run). Persist (one transaction) replaces the agent facts and judgments of the table item and the output's columns only (all for `wholeTable`), then marks the remaining in-scope questions `resolved`. A failed or escalated run leaves them `answered`; edge-resolved ones stay resolved, and the table stays `ready` while a fact is still pending on them.
+- **Edges**: never removed by persist. An agent edge resting on a human statement is replaced only by a `set_edge` that cites a human statement too.
+
+### Tried on the dev seed (`order_items`)
+
+Harvest run 104 asked two questions: `pq2_id` (`yes_no`, guess `price_quotes.id` 0.68; it also set g121 unresolved, 0.5) and `gdu_no_repeat` (`text`, guess 0.45). Answering one left the table `waiting` (resolve refused, 409); the second made it `ready`. The resolve packet held the table section with the earlier table facts, the two scoped columns with their questions and answers, and nine one-line other columns. Resolve run 105: 3 model calls, 7 tool calls, 21 k tokens in (13 k cached). It replaced g121 by g123 (`active`, 0.95, citing the answer), which resolved q40 during the run; persist rewrote the table item and the two columns (both now cite their answers), kept the nine other columns' facts, and resolved q39. The table is then `done`; a second resolve and a new answer to a resolved question are refused.
 
 ## Vocabulary
 
@@ -189,6 +202,7 @@ Added to `Vocabulary`: stages `agent`, `human`; evidence types `inclusion` (samp
 
 ## Deferred
 
-- Resolve run: [next step](#next-resolve-run-one-table). Looping over all tables and their order.
+- Triggering resolve runs automatically when a table becomes ready; looping over all tables and their order.
+- Wiring `HumanStatements.rematerialize` into a full rebuild (the agent's own facts and edges are still lost by cascade).
 - Duplicate and looping tool-call detection (`ResponseGuardNode` TODO); output guardrails.
 - Persistence of the agent's own output across a rebuild (only questions survive for now).

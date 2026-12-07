@@ -45,7 +45,7 @@ public class ValidateNode implements NodeAction<TableAgentState> {
             }
         }
         if (output != null) {
-            violations.addAll(validator.validate(state.run(), output, state.questions()));
+            violations.addAll(validator.validate(state.run(), output, state.questions(), state.resolved()));
         }
 
         Map<String, Object> out = new HashMap<>();

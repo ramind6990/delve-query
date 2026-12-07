@@ -72,7 +72,8 @@ final class PacketQueries {
             RELATION);
 
     /**
-     * Table section beyond structure: {@code facts} (every active table-level fact, by field), {@code indexes}
+     * Table section beyond structure: {@code facts} (every active table-level fact but the agent's own, by field;
+     * the agent's output is shown apart by {@code get_table} and the resolve packet), {@code indexes}
      * (all, with expressions and predicates), {@code checks} (CHECKs over several columns) and {@code sample}
      * (how profiling sampled it).
      */
@@ -82,7 +83,8 @@ final class PacketQueries {
             jsonb_build_object(
                 'facts', (SELECT coalesce(jsonb_object_agg(f.field, %s ORDER BY f.field), CAST('{}' AS jsonb))
                           FROM %s f
-                          WHERE f.relation_id = :relationId AND f.column_id IS NULL AND f.status = :active),
+                          WHERE f.relation_id = :relationId AND f.column_id IS NULL AND f.status = :active
+                            AND f.stage <> :agent),
                 'indexes', (SELECT jsonb_agg(%s ORDER BY i.index_name)
                             FROM %s i WHERE i.relation_id = :relationId),
                 'checks', (SELECT jsonb_agg(jsonb_build_object('id', 'e' || e.id,
@@ -162,6 +164,7 @@ final class PacketQueries {
                 FROM %s f
                 LEFT JOIN exposure x ON x.column_id = f.column_id
                 WHERE f.relation_id = :relationId AND f.column_id IS NOT NULL AND f.status = :active
+                  AND f.stage <> :agent
                   AND NOT (f.field = :common_values AND x.level IS DISTINCT FROM :values)
                   AND NOT (f.field = :example_values AND x.level IS DISTINCT FROM :values
                            AND x.level IS DISTINCT FROM :examples)

@@ -52,6 +52,7 @@ public class ToolNode implements NodeAction<TableAgentState> {
         List<ToolResponseMessage.ToolResponse> responses = new ArrayList<>();
         List<RaisedQuestion> raised = new ArrayList<>();
         List<Long> edges = new ArrayList<>();
+        List<Long> resolved = new ArrayList<>();
         boolean outOfBudget = false;
 
         for (AssistantMessage.ToolCall call : reply == null ? List.<AssistantMessage.ToolCall>of() : reply.getToolCalls()) {
@@ -62,7 +63,7 @@ public class ToolNode implements NodeAction<TableAgentState> {
                 answer = "Not run: the tool budget of " + limit + " calls is spent.";
             } else {
                 used++;
-                answer = execute(call, new ToolContext(run, questions + raised.size()), raised, edges);
+                answer = execute(call, new ToolContext(run, questions + raised.size()), raised, edges, resolved);
             }
             log.info("Run {} tool #{} {}({}) -> {} ({} chars, {} ms)", run.runId(), used, call.name(),
                     shorten(call.arguments(), 300), shorten(firstLine(answer), 160), answer.length(),
@@ -76,6 +77,7 @@ public class ToolNode implements NodeAction<TableAgentState> {
         out.put(TableAgentState.TOOL_CALLS, used);
         out.put(TableAgentState.QUESTIONS, raised);
         out.put(TableAgentState.EDGES, edges);
+        out.put(TableAgentState.RESOLVED, resolved);
         if (outOfBudget) {
             out.put(TableAgentState.ROUTE, TableAgentState.Route.ESCALATE);
             out.put(TableAgentState.ESCALATE_REASON, "tool budget of " + limit + " calls spent");
@@ -99,7 +101,7 @@ public class ToolNode implements NodeAction<TableAgentState> {
     }
 
     private String execute(AssistantMessage.ToolCall call, ToolContext ctx, List<RaisedQuestion> raised,
-                           List<Long> edges) {
+                           List<Long> edges, List<Long> resolved) {
         AgentTool tool = tools.get(call.name());
         if (tool == null) {
             return "Unknown tool '" + call.name() + "'. Tools: " + String.join(", ", tools.keySet()) + ".";
@@ -119,6 +121,7 @@ public class ToolNode implements NodeAction<TableAgentState> {
             if (result.edgeId() != null) {
                 edges.add(result.edgeId());
             }
+            resolved.addAll(result.resolved());
             return result.text();
         } catch (ToolRefusal e) {
             return "Refused: " + e.getMessage();

@@ -16,7 +16,7 @@ import org.springframework.ai.chat.messages.Message;
 
 /**
  * State of one table agent run in the graph. Appended channels: {@link #MESSAGES}, {@link #QUESTIONS},
- * {@link #EDGES}; every other key is overwritten by the node that returns it.
+ * {@link #EDGES}, {@link #RESOLVED}; every other key is overwritten by the node that returns it.
  */
 public class TableAgentState extends AgentState {
 
@@ -24,6 +24,8 @@ public class TableAgentState extends AgentState {
     public static final String MESSAGES = "messages";
     public static final String QUESTIONS = "questions";
     public static final String EDGES = "edges";
+    /** Questions a resolve run settled during the run (an edge resting on their answer). */
+    public static final String RESOLVED = "resolved";
     public static final String LLM_CALLS = "llm_calls";
     public static final String TOOL_CALLS = "tool_calls";
     public static final String RETRIES = "validation_retries";
@@ -43,7 +45,8 @@ public class TableAgentState extends AgentState {
     public static final Map<String, Channel<?>> SCHEMA = Map.of(
             MESSAGES, Channels.appenderWithDuplicate(ArrayList::new),
             QUESTIONS, Channels.appender(ArrayList::new),
-            EDGES, Channels.appender(ArrayList::new));
+            EDGES, Channels.appender(ArrayList::new),
+            RESOLVED, Channels.appender(ArrayList::new));
 
     /** Routes chosen by nodes. */
     public static final class Route {
@@ -83,6 +86,10 @@ public class TableAgentState extends AgentState {
 
     public List<Long> edges() {
         return this.<List<Long>>value(EDGES).orElse(List.of());
+    }
+
+    public List<Long> resolved() {
+        return this.<List<Long>>value(RESOLVED).orElse(List.of());
     }
 
     public int llmCalls() {

@@ -159,8 +159,8 @@ public final class Vocabulary {
     /** How a human answers an escalated question. */
     public enum QuestionForm implements Keyed { YES_NO, CHOICE, TEXT }
 
-    /** {@code DISMISSED}: "I don't know"; {@code STALE}: its subject is gone after a rebuild. */
-    public enum QuestionStatus implements Keyed { OPEN, ANSWERED, DISMISSED, STALE }
+    /** {@code DISMISSED}: "I don't know"; {@code RESOLVED}: a resolve run used the answer; {@code STALE}: its subject is gone after a rebuild. */
+    public enum QuestionStatus implements Keyed { OPEN, ANSWERED, DISMISSED, RESOLVED, STALE }
 
     /** What kind of table the agent judged it to be ({@link FactField#TABLE_TYPE}). */
     public enum TableType implements Keyed {

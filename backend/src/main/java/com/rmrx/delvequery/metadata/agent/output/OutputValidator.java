@@ -17,12 +17,13 @@ import com.rmrx.delvequery.metadata.agent.RunInfo;
 import com.rmrx.delvequery.metadata.agent.output.TableAgentOutput.ColumnItem;
 import com.rmrx.delvequery.metadata.agent.output.TableAgentOutput.Pending;
 import com.rmrx.delvequery.metadata.agent.output.TableAgentOutput.TableItem;
-import com.rmrx.delvequery.metadata.agent.store.QuestionStore;
+import com.rmrx.delvequery.metadata.question.QuestionStore;
 import com.rmrx.delvequery.metadata.agent.tool.ToolResult.RaisedQuestion;
 import com.rmrx.delvequery.metadata.knowledge.Vocabulary.ColumnRole;
 import com.rmrx.delvequery.metadata.knowledge.Vocabulary.EdgeKind;
 import com.rmrx.delvequery.metadata.knowledge.Vocabulary.EdgeStatus;
 import com.rmrx.delvequery.metadata.knowledge.Vocabulary.Keyed;
+import com.rmrx.delvequery.metadata.knowledge.Vocabulary.QuestionStatus;
 import com.rmrx.delvequery.metadata.knowledge.Vocabulary.TableType;
 import com.rmrx.delvequery.metadata.knowledge.Vocabulary.TimestampRole;
 import com.rmrx.delvequery.persistence.Databases;
@@ -63,10 +64,16 @@ public class OutputValidator {
         }
     }
 
-    /**
-     * @param raised questions raised (or found open) through {@code escalate_to_human} during this run
-     */
     public List<String> validate(RunInfo run, TableAgentOutput out, Collection<RaisedQuestion> raised) {
+        return validate(run, out, raised, List.of());
+    }
+
+    /**
+     * @param raised   questions raised (or found open) through {@code escalate_to_human} during this run
+     * @param resolved questions this (resolve) run already settled through an edge
+     */
+    public List<String> validate(RunInfo run, TableAgentOutput out, Collection<RaisedQuestion> raised,
+                                 Collection<Long> resolved) {
         List<String> v = new ArrayList<>();
         if (out == null || out.table() == null) {
             v.add("The output has no table item.");
@@ -83,7 +90,12 @@ public class OutputValidator {
         }
         Set<Long> pendingSeen = new HashSet<>();
 
-        table(v, run, out.table(), known, pendingSeen);
+        Map<Long, QuestionStore.Question> answered = new HashMap<>();
+        if (run.resolve() != null) {
+            run.resolve().questions().forEach(q -> answered.put(q.id(), q));
+        }
+
+        table(v, run, out.table(), known, answered, pendingSeen);
 
         List<ColumnItem> columns = out.columns() == null ? List.of() : out.columns();
         Set<String> seen = new HashSet<>();
@@ -92,13 +104,18 @@ public class OutputValidator {
                 v.add("Column '" + c.name() + "' is not a column of " + run.qualified() + ".");
                 continue;
             }
+            if (!run.outputColumns().contains(c.name())) {
+                v.add("Column " + c.name() + " is not in scope of this resolve run: leave it out (it keeps what you "
+                      + "wrote earlier).");
+                continue;
+            }
             if (!seen.add(c.name())) {
                 v.add("Column " + c.name() + " appears more than once; give one item per column.");
                 continue;
             }
-            column(v, run, c, edges, known, pendingSeen);
+            column(v, run, c, edges, known, answered, pendingSeen);
         }
-        List<String> missing = run.columns().stream().filter(c -> !seen.contains(c)).toList();
+        List<String> missing = run.outputColumns().stream().filter(c -> !seen.contains(c)).toList();
         if (!missing.isEmpty()) {
             v.add("Missing columns (every column needs an item): " + String.join(", ", missing) + ".");
         }
@@ -112,13 +129,63 @@ public class OutputValidator {
             }
         }
 
+        if (run.resolve() != null) {
+            answersUsed(v, run, out, columns, raised, resolved);
+        }
         citationsCheck(v, run, out, columns);
         return v;
     }
 
+    /**
+     * Resolve run: every answer is used. An answered or dismissed question is used when an edge already settled it
+     * in this run, when its subject's item cites its answer ({@code e…}, or the question {@code q…}), or when that item
+     * is pending on a new question (the answer opened another point).
+     */
+    private static void answersUsed(List<String> v, RunInfo run, TableAgentOutput out, List<ColumnItem> columns,
+                                    Collection<RaisedQuestion> raised, Collection<Long> resolved) {
+        for (QuestionStore.Question q : run.resolve().questions()) {
+            if (q.is(QuestionStatus.RESOLVED) || resolved.contains(q.id())) {
+                continue;
+            }
+            List<String> cited;
+            List<Pending> pending;
+            if (q.columnName() == null) {
+                cited = out.table().evidenceIds();
+                pending = out.table().pending();
+            } else {
+                ColumnItem item = columns.stream().filter(c -> q.columnName().equals(c.name())).findFirst()
+                        .orElse(null);
+                if (item == null) {
+                    continue; // reported as a missing column
+                }
+                cited = item.evidenceIds();
+                pending = item.pending();
+            }
+            Set<String> ids = new HashSet<>();
+            if (cited != null) {
+                cited.forEach(id -> ids.add(Citations.normalize(id)));
+            }
+            boolean citesAnswer = ids.contains(q.ref()) || (q.evidenceId() != null && ids.contains("e" + q.evidenceId()));
+            Set<Long> fresh = new HashSet<>();
+            raised.forEach(r -> fresh.add(r.id()));
+            boolean reasked = pending != null && pending.stream().anyMatch(p -> {
+                String id = Citations.normalize(p.questionId());
+                return id != null && id.startsWith("q") && fresh.contains(Long.parseLong(id.substring(1)));
+            });
+            if (!citesAnswer && !reasked) {
+                String answer = q.evidenceId() == null ? q.ref() : "e" + q.evidenceId();
+                v.add("You were given the human's answer to " + q.ref() + " on " + q.subject() + " (" + answer
+                      + ") but your output does not use it: settle what it is about and cite " + answer + " in "
+                      + (q.columnName() == null ? "the table item" : "column " + q.columnName())
+                      + "'s evidence_ids (or set_edge citing it).");
+            }
+        }
+    }
+
     private static void table(List<String> v, RunInfo run, TableItem t, Map<Long, RaisedQuestion> known,
-                              Set<Long> pendingSeen) {
-        Set<String> pending = pending(v, "table", t.pending(), OutputSchema.TABLE_FIELDS, null, known, pendingSeen);
+                              Map<Long, QuestionStore.Question> answered, Set<Long> pendingSeen) {
+        Set<String> pending = pending(v, "table", t.pending(), OutputSchema.TABLE_FIELDS, null, known, answered,
+                pendingSeen);
         require(v, "table", "table_type", t.tableType(), pending);
         require(v, "table", "grain", t.grain(), pending);
         require(v, "table", "description", t.description(), pending);
@@ -148,9 +215,11 @@ public class OutputValidator {
     }
 
     private static void column(List<String> v, RunInfo run, ColumnItem c, List<EdgeRow> edges,
-                               Map<Long, RaisedQuestion> known, Set<Long> pendingSeen) {
+                               Map<Long, RaisedQuestion> known, Map<Long, QuestionStore.Question> answered,
+                               Set<Long> pendingSeen) {
         String item = "column " + c.name();
-        Set<String> pending = pending(v, item, c.pending(), OutputSchema.COLUMN_FIELDS, c.name(), known, pendingSeen);
+        Set<String> pending = pending(v, item, c.pending(), OutputSchema.COLUMN_FIELDS, c.name(), known, answered,
+                pendingSeen);
         require(v, item, "role", c.role(), pending);
         require(v, item, "description", c.description(), pending);
         Map<String, Object> values = new HashMap<>();
@@ -196,7 +265,8 @@ public class OutputValidator {
 
     /** Pending items: known questions, subject matches, field allowed; returns the pending field names. */
     private static Set<String> pending(List<String> v, String item, List<Pending> pending, List<String> fields,
-                                       String column, Map<Long, RaisedQuestion> known, Set<Long> pendingSeen) {
+                                       String column, Map<Long, RaisedQuestion> known,
+                                       Map<Long, QuestionStore.Question> answered, Set<Long> pendingSeen) {
         Set<String> out = new LinkedHashSet<>();
         if (pending == null) {
             return out;
@@ -207,7 +277,15 @@ public class OutputValidator {
                 continue;
             }
             String qid = Citations.normalize(p.questionId());
-            RaisedQuestion q = qid != null && qid.startsWith("q") ? known.get(Long.parseLong(qid.substring(1))) : null;
+            Long qnum = qid != null && qid.startsWith("q") ? Long.parseLong(qid.substring(1)) : null;
+            if (qnum != null && answered.containsKey(qnum)) {
+                QuestionStore.Question a = answered.get(qnum);
+                v.add(item + ": " + p.field() + " is pending on " + a.ref() + ", which a human answered"
+                      + (a.evidenceId() == null ? "" : " (e" + a.evidenceId() + ")")
+                      + ": use the answer and fill the field.");
+                continue;
+            }
+            RaisedQuestion q = qnum != null ? known.get(qnum) : null;
             if (q == null) {
                 v.add(item + ": pending " + p.field() + " cites '" + p.questionId() + "', which is not a question you "
                       + "raised (escalate_to_human) nor an open question of this table.");

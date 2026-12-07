@@ -19,16 +19,19 @@ import org.springframework.stereotype.Component;
 
 /**
  * The table agent's prompts, from {@code prompts/*.md} with {@code {placeholders}} filled: the system prompt (role,
- * how to work, questions, packet legend, output with the vocabularies and their meanings), the first user message with
- * the packet, and the message that forces the {@code run_limit} question.
+ * how to work, questions, packet legend, output with the vocabularies and their meanings; in a resolve run followed by
+ * the resolve section), the first user message with the packet, and the message that forces the {@code run_limit}
+ * question.
  */
 @Component
 public class PromptBuilder {
 
     static final String SYSTEM = "prompts/table-agent-system.md";
     static final String FORCE_ESCALATE = "prompts/force-escalate.md";
+    static final String RESOLVE = "prompts/table-agent-resolve.md";
 
     private final String system;
+    private final String resolve;
     private final String forceEscalate;
     private final double escalateBelow;
 
@@ -36,26 +39,40 @@ public class PromptBuilder {
         this.escalateBelow = props.escalateBelow();
         this.system = load(SYSTEM);
         this.forceEscalate = load(FORCE_ESCALATE);
+        this.resolve = load(RESOLVE);
         vocabularies(); // fails fast when a vocabulary value has no meaning
     }
 
+    /** The system prompt; a resolve run gets the resolve section appended. */
     public String system(RunInfo run) {
-        return system.replace("{escalate_below}", String.valueOf(escalateBelow))
+        String out = system.replace("{escalate_below}", String.valueOf(escalateBelow))
                 .replace("{vocabularies}", vocabularies());
+        if (run.mode() == RunMode.RESOLVE && run.resolve() != null) {
+            String scope = run.resolve().wholeTable()
+                    ? "Your output covers the table item and every column, as in a first run."
+                    : "Your output covers the table item and only the columns under `# COLUMNS IN SCOPE`. The columns "
+                      + "under `# OTHER COLUMNS` keep what you wrote earlier (one line each: type · role · "
+                      + "description, with fact ids); look at them with the tools when you need to.";
+            String lastRound = run.resolve().lastRound()
+                    ? " This is the last round: no more questions can be asked; decide with an honest confidence."
+                    : "";
+            out = out.stripTrailing() + "\n" + resolve.replace("{scope}", scope).replace("{last_round}", lastRound);
+        }
+        return out;
     }
 
-    /**
-     * The first user message: the task and the packet. In {@code RESOLVE} mode, {@code humanNotes} (answers to the
-     * table's questions, including a {@code run_limit} one) come first; empty in harvest mode.
-     */
-    public String user(RunInfo run, String packet, String humanNotes) {
+    /** The first user message: the task and the packet (in a resolve run, with the earlier output and answers). */
+    public String user(RunInfo run, String packet) {
         StringBuilder out = new StringBuilder();
-        if (run.mode() == RunMode.RESOLVE && humanNotes != null && !humanNotes.isBlank()) {
-            out.append("# HUMAN NOTES (authoritative)\n").append(humanNotes.strip()).append("\n\n");
+        if (run.mode() == RunMode.RESOLVE) {
+            out.append("Resolve the table ").append(run.qualified()).append(" (").append(run.columns().size())
+                    .append(" columns) with the humans' answers. Its packet follows, with your earlier output and "
+                            + "the answers.\n\n");
+        } else {
+            out.append("Document the table ").append(run.qualified()).append(" (").append(run.columns().size())
+                    .append(" columns). Its packet follows.\n\n");
         }
-        out.append("Document the table ").append(run.qualified()).append(" (").append(run.columns().size())
-                .append(" columns). Its packet follows.\n\n").append(packet);
-        return out.toString();
+        return out.append(packet).toString();
     }
 
     public String forceEscalate(String reason) {

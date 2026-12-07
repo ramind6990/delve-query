@@ -48,6 +48,7 @@ delveq:
     # temperature: 0.2   # unset = the model's default (reasoning models accept no other)
     reasoning-effort: ${AI_REASONING_EFFORT:}   # blank = the model's default
     escalate-below: 0.8   # ask a human when the agent's confidence in what matters for SQL stays below this
+    resolve-rounds: 2     # resolve runs per table after a harvest run; the last one may not ask again
     budget:
       llm-calls-base: 30
       llm-calls-per-column: 1

@@ -75,10 +75,11 @@ final class AgentToolQueries {
 
     /** Edges already on these exact child columns of the relation: who wrote them and their condition. */
     static final String EDGES_ON_COLUMNS = """
-            SELECT g.id, g.stage, g.kind, g.status, g.condition
+            SELECT g.id, g.stage, g.kind, g.status, g.condition,
+                   EXISTS (SELECT 1 FROM %s e WHERE e.id = ANY (g.evidence_ids) AND e.type = :human_statement) AS human
             FROM %s g
             WHERE g.child_relation_id = :relationId AND g.child_columns = CAST(:childColumns AS text[])
-            """.formatted(EDGE);
+            """.formatted(EVIDENCE, EDGE);
 
     /** Active or unresolved edges whose child columns include a column of the relation (any writer). */
     static final String EDGES_OF_RELATION = """

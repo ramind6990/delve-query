@@ -4,6 +4,7 @@ import static com.rmrx.delvequery.metadata.catalog.CatalogTables.COLUMN;
 import static com.rmrx.delvequery.metadata.knowledge.FactStore.EVIDENCE;
 import static com.rmrx.delvequery.metadata.knowledge.FactStore.FACT;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -20,6 +21,7 @@ import com.rmrx.delvequery.metadata.agent.output.TableAgentOutput.TableItem;
 import com.rmrx.delvequery.metadata.knowledge.Vocabulary;
 import com.rmrx.delvequery.metadata.knowledge.Vocabulary.FactField;
 import com.rmrx.delvequery.metadata.knowledge.Vocabulary.FactStatus;
+import com.rmrx.delvequery.metadata.question.QuestionStore;
 import com.rmrx.delvequery.persistence.Databases;
 import com.rmrx.delvequery.persistence.Db;
 import org.springframework.stereotype.Component;
@@ -29,7 +31,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Writes a validated output as facts, in one transaction. The table's earlier agent facts and judgments are replaced
- * (the agent overwrites only its own); {@code inclusion} evidence stays, since edges cite it. Per item: one
+ * (the agent overwrites only its own; a scoped resolve run only those of the items in its output); {@code inclusion} evidence stays, since edges cite it. Per item: one
  * {@code llm_judgment} evidence (the item and its rationale), then one fact per field citing that judgment plus the
  * evidence behind the ids the agent cited. A pending field becomes a {@code pending} fact holding the question id.
  * Table fields whose null means "none" (soft delete, history, tenant key) are stored as JSON null.
@@ -43,12 +45,15 @@ public class AgentFactStore {
     /** Table fields stored even when null: null is the answer "none". */
     private static final Set<String> NONE_MEANS_ABSENT = Set.of("soft_delete", "history_pattern", "tenant_key");
 
+    /** {@code :all} true = every item of the table, else the table item and the columns in {@code :columns}. */
     private static final String DELETE_FACTS = """
             DELETE FROM %s WHERE relation_id = :relationId AND stage = :agent
+              AND (:all OR column_name IS NULL OR column_name = ANY (:columns))
             """.formatted(FACT);
 
     private static final String DELETE_JUDGMENTS = """
             DELETE FROM %s WHERE relation_id = :relationId AND stage = :agent AND type = :llm_judgment
+              AND (:all OR column_name IS NULL OR column_name = ANY (:columns))
             """.formatted(EVIDENCE);
 
     private static final String INSERT_JUDGMENT = "INSERT INTO " + EVIDENCE + """
@@ -72,19 +77,31 @@ public class AgentFactStore {
     private final Databases databases;
     private final Citations citations;
     private final ObjectMapper json;
+    private final QuestionStore questions;
 
-    public AgentFactStore(Databases databases, Citations citations, ObjectMapper json) {
+    public AgentFactStore(Databases databases, Citations citations, ObjectMapper json, QuestionStore questions) {
+        this.questions = questions;
         this.databases = databases;
         this.citations = citations;
         this.json = json;
     }
 
-    /** Returns the number of facts written. */
-    public int persist(RunInfo run, TableAgentOutput output) {
+    /** What a persisted output changed. */
+    public record Persisted(int facts, List<Long> resolved) {
+    }
+
+    /**
+     * Writes the output. A scoped resolve run replaces only the table item and the columns in its output; a resolve
+     * run then marks its answered questions {@code resolved}, in the same transaction.
+     */
+    public Persisted persist(RunInfo run, TableAgentOutput output) {
         Db app = databases.app();
         int[] count = {0};
+        List<Long> resolved = new ArrayList<>();
         app.inTransaction(() -> {
             Map<String, Object> p = base(run, null);
+            p.put("all", !run.scoped());
+            p.put("columns", output.columns().stream().map(ColumnItem::name).toArray(String[]::new));
             app.update(DELETE_FACTS, p);
             app.update(DELETE_JUDGMENTS, p);
             count[0] += item(app, run, null, tableFields(output.table()), output.table().pending(),
@@ -94,8 +111,13 @@ public class AgentFactStore {
                 count[0] += item(app, run, c.name(), columnFields(c), c.pending(), c.confidence(), c.evidenceIds(),
                         c.rationale(), json.valueToTree(c));
             }
+            if (run.resolve() != null) {
+                List<Long> ids = run.resolve().questions().stream().map(QuestionStore.Question::id).toList();
+                questions.markResolved(ids, run.runId());
+                resolved.addAll(ids);
+            }
         });
-        return count[0];
+        return new Persisted(count[0], resolved);
     }
 
     private int item(Db app, RunInfo run, String column, Map<String, Object> fields, List<Pending> pending,

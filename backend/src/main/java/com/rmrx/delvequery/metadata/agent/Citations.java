@@ -1,6 +1,6 @@
 package com.rmrx.delvequery.metadata.agent;
 
-import static com.rmrx.delvequery.metadata.agent.store.AgentTables.QUESTION;
+import static com.rmrx.delvequery.metadata.question.QuestionTables.QUESTION;
 import static com.rmrx.delvequery.metadata.edges.EdgeStoreQueries.EDGE;
 import static com.rmrx.delvequery.metadata.knowledge.FactStore.EVIDENCE;
 import static com.rmrx.delvequery.metadata.knowledge.FactStore.FACT;
