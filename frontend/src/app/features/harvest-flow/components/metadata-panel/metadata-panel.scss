@@ -1,0 +1,9 @@
+.stages { display: flex; gap: 8px; margin: 0 0 16px; padding: 0; list-style: none; flex-wrap: wrap; }
+.stage {
+  display: flex; align-items: center; gap: 6px; padding: 8px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius); color: var(--text-muted); font-size: 13px;
+}
+.stage.done { color: var(--success); background: var(--success-bg); border-color: transparent; }
+.stage.running { color: var(--accent); background: var(--accent-bg); border-color: var(--accent); }
+.stage.failed { color: var(--danger); background: var(--danger-bg); border-color: transparent; }
+.kv { margin-bottom: 12px; }

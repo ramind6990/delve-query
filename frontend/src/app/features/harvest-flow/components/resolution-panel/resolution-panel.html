@@ -1,0 +1,22 @@
+<div class="split">
+  <section class="card">
+    <div class="card-head">
+      <h2>Answer resolution</h2>
+      <span class="secondary">{{ store.overview()?.resolution?.openQuestions ?? 0 }} open questions</span>
+    </div>
+    @if (store.chain() === 'waiting-answers') {
+      <div class="card-body">
+        <div class="banner tone-warning">
+          <app-icon name="question" [size]="16" />
+          <span>Paused: these tables wait for answers. Answer them in <a routerLink="/questions">Questions</a>; the
+            flow picks up a table as soon as it is ready.</span>
+        </div>
+      </div>
+    }
+    <app-table-list variant="resolution" [rows]="store.resolutionRows()" [busyKey]="store.busyTableKey()"
+                    [selectedKey]="store.selectedTable()" (pick)="store.selectTable($event)" />
+  </section>
+  <aside class="card">
+    <app-run-detail [run]="store.detailRun()" [now]="store.now()" />
+  </aside>
+</div>

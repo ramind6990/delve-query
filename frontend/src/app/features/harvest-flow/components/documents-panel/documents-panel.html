@@ -1,0 +1,41 @@
+<section class="card">
+  <div class="card-head">
+    <h2>Document generation</h2>
+    <span class="secondary">{{ step()?.finished ?? 0 }} finished tables</span>
+    <span class="spacer"></span>
+    @if (canGenerate()) {
+      <button type="button" (click)="store.generateDocuments()">
+        <app-icon name="file" [size]="14" /> Generate now
+      </button>
+    }
+  </div>
+  <div class="card-body">
+    @if (step()?.run; as run) {
+      <div class="metrics" style="margin-bottom: 12px">
+        <app-metric label="Tables" [value]="run.tables" />
+        <app-metric label="Columns" [value]="run.columns" />
+        <app-metric label="Skipped" [value]="run.skipped?.length ?? 0" />
+        <app-metric label="Prompt tokens" [value]="run.promptTokens | count" />
+      </div>
+      <dl class="kv">
+        <dt>Run</dt>
+        <dd>#{{ run.id }} · {{ run.model }} · <app-status-badge [status]="run.status" /></dd>
+        <dt>Started</dt>
+        <dd>{{ run.startedAt | clock }}</dd>
+        <dt>Duration</dt>
+        <dd>{{ run.startedAt | duration: run.finishedAt : store.now() }}</dd>
+        @if (run.skipped?.length) {
+          <dt>Skipped</dt>
+          <dd class="secondary">{{ run.skipped?.join(', ') }}</dd>
+        }
+      </dl>
+      @if (run.error) {
+        <div class="banner tone-danger" style="margin-top: 12px">{{ run.error }}</div>
+      }
+    } @else if (step()?.status === 'locked') {
+      <div class="empty">Unlocks once the agent has finished a table.</div>
+    } @else {
+      <div class="empty">No documents yet.</div>
+    }
+  </div>
+</section>

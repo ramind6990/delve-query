@@ -1,0 +1,28 @@
+<div class="brand">
+  <app-icon name="database" [size]="18" />
+  <span class="name">delve-query</span>
+  <span class="muted">admin</span>
+</div>
+
+<select aria-label="Datasource">
+  @for (ds of datasources(); track ds) {
+    <option [value]="ds">{{ ds }}</option>
+  } @empty {
+    <option>…</option>
+  }
+</select>
+
+<nav>
+  <a routerLink="/harvest" routerLinkActive="current">Harvest</a>
+  <a routerLink="/questions" routerLinkActive="current">Questions</a>
+  <a routerLink="/knowledge" routerLinkActive="current">Knowledge</a>
+  <a routerLink="/chat" routerLinkActive="current">Chat <app-icon name="external" [size]="12" /></a>
+</nav>
+
+<span class="spacer"></span>
+
+@if (!flow.connected()) {
+  <span class="pill tone-danger">backend offline</span>
+} @else if (busyText()) {
+  <span class="pill tone-accent"><app-icon name="loader" [size]="12" /> {{ busyText() }}</span>
+}

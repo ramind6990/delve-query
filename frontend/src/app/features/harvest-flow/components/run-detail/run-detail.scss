@@ -1,0 +1,4 @@
+:host { display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; }
+.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.sub { font-size: 12px; }
+summary { cursor: pointer; font-size: 13px; color: var(--text-secondary); margin-bottom: 6px; }

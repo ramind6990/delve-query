@@ -1,0 +1,49 @@
+@if (run(); as run) {
+  <div class="head">
+    <div>
+      <h3>{{ run.schemaName }}.{{ run.relationName }}</h3>
+      <div class="secondary sub">run #{{ run.id }} · {{ run.mode }} · {{ run.model }}</div>
+    </div>
+    <app-status-badge [status]="run.status" />
+  </div>
+
+  <div class="metrics">
+    <app-metric label="LLM calls" [value]="run.llmCalls" />
+    <app-metric label="Tool calls" [value]="run.toolCalls" />
+    <app-metric label="Retries" [value]="run.validationRetries" />
+    <app-metric label="Prompt tokens" [value]="run.promptTokens | count" />
+    <app-metric label="Cached tokens" [value]="run.cachedTokens | count" />
+    <app-metric label="Completion" [value]="run.completionTokens | count" />
+  </div>
+
+  <dl class="kv">
+    <dt>Started</dt>
+    <dd>{{ run.startedAt | clock }}</dd>
+    <dt>Duration</dt>
+    <dd>{{ run.startedAt | duration: run.finishedAt : now() }}</dd>
+    @if (run.table; as t) {
+      <dt>Table now</dt>
+      <dd>{{ t.status }} · {{ t.open }} open · {{ t.resolved }} resolved · round {{ t.resolveRounds }}</dd>
+    }
+    <dt>Violations</dt>
+    <dd>{{ violationCount() }}</dd>
+  </dl>
+
+  @if (run.error) {
+    <div class="banner tone-danger">{{ run.error }}</div>
+  }
+  @if (violationCount()) {
+    <details>
+      <summary>Violations</summary>
+      <pre class="json">{{ run.violations | json }}</pre>
+    </details>
+  }
+  @if (run.result) {
+    <details>
+      <summary>Result</summary>
+      <pre class="json">{{ run.result | json }}</pre>
+    </details>
+  }
+} @else {
+  <div class="empty">Pick a table to see its last run.</div>
+}

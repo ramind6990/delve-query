@@ -1,0 +1,24 @@
+<ol>
+  @for (step of steps(); track step.key; let i = $index, last = $last) {
+    @let look = this.look(step);
+    <li>
+      <button type="button" class="step" [class.viewed]="step.key === viewStep()" [class.active]="step.active"
+              [class.locked]="step.status === 'locked'" (click)="selectStep.emit(step.key)">
+        <span class="dot tone-{{ look.tone }}">
+          @if (look.icon === 'circle') {
+            {{ i + 1 }}
+          } @else {
+            <app-icon [name]="look.icon" [size]="14" />
+          }
+        </span>
+        <span class="text">
+          <span class="label">{{ step.label }}</span>
+          <span class="detail tone-text-{{ look.tone }}">{{ step.detail }}</span>
+        </span>
+      </button>
+    </li>
+    @if (!last) {
+      <li class="sep" aria-hidden="true"><app-icon name="chevron-right" [size]="14" /></li>
+    }
+  }
+</ol>

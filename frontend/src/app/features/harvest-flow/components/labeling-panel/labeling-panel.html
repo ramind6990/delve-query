@@ -1,0 +1,20 @@
+<div class="split">
+  <section class="card">
+    <div class="card-head">
+      <h2>Agent labeling</h2>
+      <span class="secondary">parents first, by FK level</span>
+      <span class="spacer"></span>
+      <span class="secondary">{{ store.totals().tokens | count }} tokens · {{ store.totals().cachedTokens | count }} cached</span>
+    </div>
+    <div class="card-body pills">
+      @for (c of counts(); track c.status) {
+        <span class="pill tone-{{ c.look.tone }}">{{ c.look.label }} {{ c.n }}</span>
+      }
+    </div>
+    <app-table-list [rows]="store.tableRows()" [busyKey]="store.busyTableKey()"
+                    [selectedKey]="store.selectedTable()" (pick)="store.selectTable($event)" />
+  </section>
+  <aside class="card">
+    <app-run-detail [run]="store.detailRun()" [now]="store.now()" />
+  </aside>
+</div>

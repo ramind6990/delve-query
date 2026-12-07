@@ -1,0 +1,53 @@
+<table class="data">
+  <thead>
+    <tr>
+      @if (variant() === 'labeling') {
+        <th>Lvl</th>
+      }
+      <th>Table</th>
+      @if (variant() === 'labeling') {
+        <th>Kind</th>
+        <th class="num">Cols</th>
+      }
+      <th>Status</th>
+      @if (variant() === 'resolution') {
+        <th class="num">Open</th>
+        <th class="num">Answered</th>
+        <th class="num">Resolved</th>
+        <th class="num">Rounds</th>
+      }
+      <th class="num">Runs</th>
+      <th class="num">Tokens</th>
+      <th class="num">Cached</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (row of rows(); track row.key) {
+      <tr class="clickable" [class.active]="row.key === busyKey()" [class.selected]="row.key === selectedKey()"
+          (click)="pick.emit(row.key)">
+        @if (variant() === 'labeling') {
+          <td class="muted">{{ row.level }}</td>
+        }
+        <td [style.font-weight]="row.key === busyKey() ? 600 : null">{{ row.key }}</td>
+        @if (variant() === 'labeling') {
+          <td class="secondary">{{ row.kind }}</td>
+          <td class="num">{{ row.columnCount }}</td>
+        }
+        <td><app-status-badge [status]="row.status" [label]="statusLabel(row)" /></td>
+        @if (variant() === 'resolution') {
+          <td class="num">{{ row.open }}</td>
+          <td class="num">{{ row.answered }}</td>
+          <td class="num">{{ row.resolved }}</td>
+          <td class="num">{{ row.resolveRounds }}</td>
+        }
+        <td class="num">{{ row.runCount || '' }}</td>
+        <td class="num">{{ row.tokens ? (row.tokens | count) : "" }}</td>
+        <td class="num secondary">{{ row.cachedTokens ? (row.cachedTokens | count) : "" }}</td>
+      </tr>
+    } @empty {
+      <tr>
+        <td colspan="9" class="empty">No tables here yet.</td>
+      </tr>
+    }
+  </tbody>
+</table>

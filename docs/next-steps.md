@@ -10,9 +10,12 @@ The **batch flow over all tables** is built ([table-agent.md](metadata/table-age
 
 **Document Generation**, the flow's last step, is built ([knowledge-harvest.md](knowledge-harvest.md#step-4--document-generation-as-built)): for the tables the agent is finished with, code renders a table card and column blocks and embeds one short text per table and per column (pgvector, OpenAI `text-embedding-3-small`); `POST /api/documents` (202, then poll), fourth step `documents` in `GET /api/pipeline`. Clustering and business concepts are postponed.
 
+The **admin UI** has its first page ([frontend/README.md](../frontend/README.md)): Angular 21 with `@ngrx/signals`, the harvest flow page with the four steps across the top, a panel per step (stages, table list with tokens and cached tokens, run detail, documents), and the client-side loop that starts one item at a time, pauses while tables wait for answers, and survives a page reload. Questions, Knowledge and Chat are placeholders.
+
 Next:
-1. **UI** for the flow (steps, table list, questions, results).
-2. **Assistant agent** with its search tools (`search_tables`, `get_table_card`, `get_table_columns`).
+1. **Questions page**: answer escalated questions (`POST /api/questions/answers`); the armed flow then resolves the ready tables by itself.
+2. **Knowledge page**: tables, facts, edges, evidence, cards.
+3. **Assistant agent** with its search tools (`search_tables`, `get_table_card`, `get_table_columns`).
 
 ## Decisions so far
 

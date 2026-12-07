@@ -1,0 +1,25 @@
+@if (chainText()) {
+  <span class="state" [class.waiting]="store.chain() === 'waiting-answers'">{{ chainText() }}</span>
+}
+@if (store.chain() === 'idle') {
+  @if (!store.everythingDone()) {
+    <button type="button" class="primary" (click)="store.start()">
+      <app-icon name="play" [size]="14" /> {{ startLabel() }}
+    </button>
+  }
+  @if (canReharvest()) {
+    <button type="button" (click)="confirmReharvest.set(true)">
+      <app-icon name="refresh" [size]="14" /> Re-harvest
+    </button>
+  }
+} @else {
+  <button type="button" (click)="store.stopAfterCurrent()">
+    <app-icon name="pause" [size]="14" /> Stop after current
+  </button>
+}
+
+<app-confirm-dialog [open]="confirmReharvest()" title="Re-harvest metadata?" confirmLabel="Re-harvest" [danger]="true"
+                    (confirmed)="reharvest()" (cancelled)="confirmReharvest.set(false)">
+  A new metadata harvest wipes everything the agent produced: facts, edges, documents. Human answers stay, and their
+  questions become stale. Then the whole flow runs again.
+</app-confirm-dialog>
