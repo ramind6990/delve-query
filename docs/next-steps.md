@@ -8,9 +8,11 @@ The **resolve run** for one table is built too ([table-agent.md](metadata/table-
 
 The **batch flow over all tables** is built ([table-agent.md](metadata/table-agent.md#as-built-the-batch-flow-over-all-tables)): metadata harvest and agent runs start in the background (202, then poll), one at a time; each table's state is stored in `batch_table` (parents-first order, refreshed on every run and answer); a re-harvest starts a new generation (all tables `not_run`, questions `stale`); `GET /api/pipeline` gives the four steps' status. The UI drives the loop. Tried on two tables of the dev seed.
 
+**Document Generation**, the flow's last step, is built ([knowledge-harvest.md](knowledge-harvest.md#step-4--document-generation-as-built)): for the tables the agent is finished with, code renders a table card and column blocks and embeds one short text per table and per column (pgvector, OpenAI `text-embedding-3-small`); `POST /api/documents` (202, then poll), fourth step `documents` in `GET /api/pipeline`. Clustering and business concepts are postponed.
+
 Next:
 1. **UI** for the flow (steps, table list, questions, results).
-2. End steps (agent inference): validation, cluster naming, rendering the documents.
+2. **Assistant agent** with its search tools (`search_tables`, `get_table_card`, `get_table_columns`).
 
 ## Decisions so far
 
@@ -39,4 +41,6 @@ Next:
 - **Resolve legend**: the resolve-only packet lines (`earlier`, `asked`, `why`, `answer`) are explained in `prompts/table-agent-resolve.md`; `PromptLegendDevDbTest` covers the harvest packet only.
 - **FK validation layer**: declared FKs are trusted at 1.0; `validated` (NOT VALID) is recorded so a later check can test them before the edge is created.
 - **Person names** without a name hint are not detected (name-only columns, names inside text). Planned: Microsoft Presidio sidecar called over HTTP; languages decided then. See [profiling.md](metadata/profiling.md).
+- **Dev-DB tests touch real dev data**: `TableAgentDevDbTest` deletes the agent's facts, edges and questions of `order_items`, `cat_heads` and `profile_cases` after each test (real ones included), and every `@SpringBootTest` runs `StartupRecovery`, which marks a run in progress in a running application `failed`. Run dev-DB tests only when the application is idle, and re-run the agent on those tables afterwards.
+- **Retrieval**: lexical search and value lookup are postponed; `RetrievalSmokeDevTest` (manual, `DELVEQ_RETRIEVAL_SMOKE=1`) prints top hits per question to decide.
 - **Lock is in memory** (`BatchLock`): one application instance only. Progress is polled (`harvest_run.stage`, `agent_run`); no events, no cancellation.

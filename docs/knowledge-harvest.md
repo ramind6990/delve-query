@@ -1,6 +1,6 @@
 # Knowledge Harvest
 
-Harvest turns the collected metadata (see [metadata-collection.md](metadata-collection.md)) into the knowledge base: **edges** (the join graph), **semantic facts** on tables and columns, **table clusters**, **value aliases** and **search documents**. This phase covers the first full build only; refresh and staleness are out of scope.
+Harvest turns the collected metadata (see [metadata-collection.md](metadata-collection.md)) into the knowledge base: **edges** (the join graph), **semantic facts** on tables and columns, **value aliases**, **cards** and **search documents**. Table clusters and business concepts are postponed (see Step 4). This phase covers the first full build only; refresh and staleness are out of scope.
 
 ## Flow
 
@@ -11,7 +11,7 @@ Harvest turns the collected metadata (see [metadata-collection.md](metadata-coll
     work order: catalog structure + facts + evidence of the table and its columns
     decides every column's role, investigates suspicious columns itself -> set_edge
     writes table and column facts
-3 Validation -> clustering (agent over all table cards + edges) -> render documents (stage 7)
+3 Document Generation (deterministic + embedding model)   cards and search documents
 ```
 
 v0.1 ran the LLM as one batched call per table. **v0.2 replaces it with a table agent** that explores the metadata store freely and writes facts and edges through validated tools. Free method, fixed outputs. Code does only what is certain; everything that needs judgement goes to the agent.
@@ -129,41 +129,53 @@ Key semantic decisions:
 
 Other columns are listed compactly; the agent fetches details with tools, and validation catches skipped columns. If quality drops, split into batches of 30–50 columns sharing table facts, keeping related columns together (`*_from`/`*_to`, `*_type`/`*_id`, amount/currency, key or index members).
 
-## Step 4 · Validation, cluster naming, rendering
+## Step 4 · Document Generation (as built)
 
-**Post-run validation** (code):
+The flow's last step: Harvesting Metadata → Agent Labeling → Answer Resolution → **Document Generation**. Deterministic except the embedding model; no LLM writes a document. It covers the tables the agent is finished with (`batch_table` status `done` or `exhausted`) and replaces the datasource's cards and documents in one transaction.
 
-- Every required field present for the table and every live column.
-- No fact or edge references a dropped OID/attnum.
-- Every LLM fact and edge decision has evidence and a rationale.
-- Edge invariants hold.
-- No candidate list exists, so a code audit replaces it: a column with reference signals (`_id` / `_ref` name, uuid or prefixed-id format, used in query joins) but a non-reference role and no rationale is re-prompted, then flagged.
-- On failure: re-prompt with the missing list, **at most twice**, then flag for human review.
+The assistant agent (later) works table-first: search the embedded documents to find tables, read the **table card** of the ones it picks, then the **column blocks** of the columns it filters or aggregates on, then write SQL.
 
-**Clustering**: after all tables are processed, an agent gets every table's compact card (name, one-line description, grain, table type) and the edges, and groups tables into `table_cluster`s (billing, auth, catalog…) with a name and a rationale. The join graph alone is weak (hub tables connect everything, tables without edges end up alone), so schema, name prefixes and query co-usage can be given as hints. Large databases need one agent per hint group plus a merge pass. Business concepts that span tables ("active subscriber") would be a separate record type, not decided. Supports navigation cluster → table → column.
+**Embedded** (one `search_document` per table and per column, vector only):
 
-**Render documents (stage 7, deterministic)**: generated from facts, never hand-edited.
-
-| Document | One per | Matches a question mentioning… |
+| Doc | Embedding text | Metadata (not embedded) |
 |---|---|---|
-| Cluster card | table_cluster | an area of the business |
-| Table card | table | an entity |
-| Column doc | column | an attribute, not the table |
-| Value entry | categorical value | a data value ("Germany", "premium plan") |
+| Table | kind + name (raw and split into words; schema when not `public`), grain, description, synonyms | kind, table_type, rows |
+| Column | column name (raw and split) + its table's name, description, synonyms | type, role, timestamp_role |
 
-Each document has three parts:
-
-1. **Embedding text**: natural-language description, for semantic match.
-2. **Lexical text**: identifiers split and expanded (`cust_acq_dt` → "cust acq dt customer acquisition date") + synonyms and aliases. Identifiers embed poorly; exact tokens matter.
-3. **Filter metadata**: doc type, cluster, schema, object ID, is-live, fact versions it was rendered from.
-
-Join edges are **not** documents; they stay in the graph (edges table, loaded in memory for path-finding). Example documents (trusted Q→SQL) come later from the interaction log, not from harvest.
+Short labelled sentences, one per line, a line left out when its fact is missing:
 
 ```
-TABLE CARD
-subscriptions - one row per subscription (user may have many). Cluster: billing.
-Rows ~240k, active writes. Soft-delete: deleted_at.
-Key cols: user_id->users.id, plan_id->plans.id,
-  status{trialing,active,past_due,canceled}, started_at (timestamptz), canceled_at.
-Usually filtered: deleted_at IS NULL.
+Table order_items (order items).
+One row per product line of an order.
+Each line holds the product, quantity and unit price of one item in a customer's order.
+Also called: order lines, line items, basket items.
+
+Column total_cents (total cents) of table orders.
+Order total expressed in cents. Divide by 100 for major currency units.
 ```
+
+- Role is not embedded (noise in the vector); it stays in the metadata.
+- The table's own description stays out of its columns' texts, so the columns of a table do not all share one vector.
+- Column documents exist to **find tables**: an attribute a table description cannot list (wide tables) or a question that names an attribute rather than an entity. The search tool will roll column hits up to their table; its prompt must say so.
+- `embedding_text` holds exactly what was embedded.
+
+**Attached, never embedded** (rendered from `catalog_*` + `fact` + `edge` through the packet with full column blocks, exposure already enforced; no evidence ids, confidences or statistics internals):
+
+- `table_card`: grain, description, type, rows, writes, synonyms, comment, keys, identifying columns, soft delete / history / tenant key, usual filters, indexes, checks, edges out and in (rejected left out), views reading it, and one line per column (type, key, role, reference, description).
+- `column_card`: one block per column: definition, role, description, synonyms, key, references, allowed values, common values, examples (or `values: hidden (privacy)`), value aliases, nulls / distinct / range, numbers, length, formats, JSON keys, array elements, PII.
+
+**Code**: shared package `document` (harvest writes, the assistant reads): `Documents` (records), `DocumentStore`, `Embedder` (Spring AI `EmbeddingModel`, OpenAI `text-embedding-3-small` by default, `DELVEQ_EMBEDDING_MODEL`), `DocumentProperties` (`delveq.document.embedding-batch-size`). Generation in `metadata.document`: `TableSources`, `CardRenderer`, `EmbeddingTexts`, `Identifiers`, `DocumentGenerator`. Batch step: `metadata.batch.DocumentGenerationRunner` + `DocumentRunStore` (`document_run`), `POST /api/documents` (202, then `GET /api/documents/runs/{id}` or `latest`), fourth step `documents` in `GET /api/pipeline`.
+
+**Storage** (`V9__documents.sql`): pgvector created in schema `delveq`; `search_document.embedding` has no fixed dimension (the model can change); no vector index yet (it needs a dimension and comes with the search tools). Keyed by names, no FK to the catalog: a re-harvest leaves them readable until the next generation replaces them.
+
+### Retrieval smoke test (dev seed, 2026-12-07)
+
+Seven finished tables (64 columns), `text-embedding-3-small`, plain cosine search, column hits rolled up to tables. 11 of 13 questions rank the right table first: "total revenue in the last 6 months" → `monthly_revenue`, "when was each order shipped" → `orders.shipped_at`, "orders paid with paypal" → `orders.payment_method`, "customers from Germany" → `customers.country_code` (its description lists `DE`), "how long is the warranty of a product" → `warranty_terms`; the bare identifiers `customer_id` and `sku` come first too, so lexical search is not needed yet on this seed. Misses: "how many units of each product were sold" and "average basket size" need `order_items`, which was not finished (waiting on two questions); their scores stay low (≈ 0.2–0.4), which tells the assistant the match is weak. Column hits often beat the table's own document (`payment_method` 0.41 vs `orders` 0.35), which supports embedding columns.
+
+### Later
+
+- **Search tools** for the assistant: `search_tables(query, k)` (column hits rolled up to tables), `get_table_card(table)`, `get_table_columns(table, columns?)`.
+- **Lexical search** (tsvector / `pg_trgm` on names) if the retrieval smoke test (`RetrievalSmokeDevTest`) shows exact names or abbreviations missed.
+- **Value lookup** ("Germany" → `'DE'`): values are in the column blocks, not searchable yet.
+- **Clustering** of tables and **business concepts**: postponed. Concepts are open-ended; they may come from the learning stage (questions, answers and their SQL).
+- **Post-run validation** over all tables (required fields, edge invariants, reference-signal audit): not built.

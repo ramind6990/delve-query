@@ -21,21 +21,26 @@ public class StartupRecovery {
 
     private final AgentRunStore agentRuns;
     private final HarvestRunStore harvestRuns;
+    private final DocumentRunStore documentRuns;
     private final BatchTables tables;
 
-    public StartupRecovery(AgentRunStore agentRuns, HarvestRunStore harvestRuns, BatchTables tables) {
+    public StartupRecovery(AgentRunStore agentRuns, HarvestRunStore harvestRuns, DocumentRunStore documentRuns,
+                           BatchTables tables) {
         this.agentRuns = agentRuns;
         this.harvestRuns = harvestRuns;
+        this.documentRuns = documentRuns;
         this.tables = tables;
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public void recover() {
         int harvests = harvestRuns.failRunning(INTERRUPTED);
+        int documents = documentRuns.failRunning(INTERRUPTED);
         List<AgentRunStore.Subject> failed = agentRuns.failRunning(INTERRUPTED);
         failed.forEach(s -> tables.refresh(s.datasource(), s.schemaName(), s.relationName()));
-        if (harvests + failed.size() > 0) {
-            log.warn("Marked {} metadata harvest runs and {} agent runs failed (interrupted)", harvests, failed.size());
+        if (harvests + documents + failed.size() > 0) {
+            log.warn("Marked {} metadata harvest runs, {} agent runs and {} document generation runs failed "
+                     + "(interrupted)", harvests, failed.size(), documents);
         }
     }
 }

@@ -57,13 +57,22 @@ public class PacketBuilder {
      * an agent's tool).
      */
     public ObjectNode build(String datasource, String schema, String relation, boolean compact) {
+        return build(datasource, schema, relation, compact, false);
+    }
+
+    /** The packet with full column blocks whatever the table's width (Document Generation renders every column). */
+    public ObjectNode buildFull(String datasource, String schema, String relation) {
+        return build(datasource, schema, relation, false, true);
+    }
+
+    private ObjectNode build(String datasource, String schema, String relation, boolean compact, boolean full) {
         Db app = databases.app();
         Map<String, Object> params = params(datasource, schema, relation);
         Structure structure = structure(app, params);
 
         ArrayNode columns = (ArrayNode) read(app, PacketQueries.COLUMNS, params);
         int columnsChars = columns.toString().length();
-        boolean wide = compact || columnsChars > WIDE_COLUMNS_CHARS;
+        boolean wide = compact || !full && columnsChars > WIDE_COLUMNS_CHARS;
 
         ObjectNode packet = json.createObjectNode();
         ObjectNode header = packet.putObject("header");

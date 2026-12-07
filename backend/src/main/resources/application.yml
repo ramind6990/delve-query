@@ -14,9 +14,9 @@ spring:
     default-schema: delveq
   ai:
     model:
-      # only the chat model is used (table agent); the others stay off
+      # chat: the table agent; embedding: Document Generation (and later the assistant's questions); the others stay off
       chat: openai
-      embedding: none
+      embedding: openai
       image: none
       audio:
         speech: none
@@ -31,6 +31,9 @@ spring:
         model: ${DELVEQ_AGENT_MODEL:gpt-6-luna}
       responses:
         model: ${DELVEQ_AGENT_MODEL:gpt-6-luna}
+      embedding:
+        # changing the model means regenerating the documents: questions must be embedded with the same model
+        model: ${DELVEQ_EMBEDDING_MODEL:text-embedding-3-small}
 
 delveq:
   active-datasource: delveq-ds-sample
@@ -65,3 +68,6 @@ delveq:
     compare:
       sample-values: 5000
       timeout: 20s
+  # Document Generation (cards + search documents)
+  document:
+    embedding-batch-size: 100

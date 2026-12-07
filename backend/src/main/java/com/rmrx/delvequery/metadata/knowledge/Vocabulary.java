@@ -190,6 +190,9 @@ public final class Vocabulary {
     /** Outcome of a metadata harvest run (every deterministic stage of a datasource). */
     public enum HarvestStatus implements Keyed { RUNNING, DONE, FAILED }
 
+    /** Outcome of a Document Generation run (cards and search documents of a datasource). */
+    public enum DocumentStatus implements Keyed { RUNNING, DONE, FAILED }
+
     /**
      * Every value above as a named SQL parameter of the same name ({@code :row_count} = {@code 'row_count'}),
      * so SQL refers to the vocabulary without repeating literals.
@@ -203,7 +206,7 @@ public final class Vocabulary {
                     KeyOrigin.values(), ValueSource.values(), EdgeKind.values(), EdgeStatus.values(),
                     Cardinality.values(), QuestionTopic.values(), QuestionForm.values(), QuestionStatus.values(),
                     TableType.values(), ColumnRole.values(), TimestampRole.values(), RunMode.values(),
-                    RunStatus.values(), HarvestStatus.values())
+                    RunStatus.values(), HarvestStatus.values(), DocumentStatus.values())
             .flatMap(Arrays::stream)
             .map(Keyed::key)
             .distinct()
