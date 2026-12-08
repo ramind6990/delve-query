@@ -2,7 +2,7 @@
 
 Answers one business question about the active datasource ("how many orders were paid with PayPal in the last 6 months?") by finding tables through the documents of [Document Generation](knowledge-harvest.md#step-4--document-generation-as-built), reading their cards, running read-only SQL on the target and answering with a structured output.
 
-First iteration (2026-12-08): **the agent only**. One message in, one answer out: no API, no UI, no session, no memory, nothing stored. Code in `com.rmrx.delvequery.chat.agent`; `chat` itself is kept for later siblings (session, memory, API).
+First iteration (2026-12-08): **the agent only**: one question in, one answer out, nothing stored. The session (earlier messages as context), users and the WebSocket around it are in [chat-session.md](chat-session.md). Code in `com.rmrx.delvequery.chat.agent`; `chat` itself is kept for later siblings (session, memory, API).
 
 ## Decisions
 
@@ -59,7 +59,7 @@ Chat tools implement `ChatTool`, not `AgentTool`: the table agent's nodes take e
 
 `ChatOutput`: `answer` (for the user, in their language), `sql` (exactly as run; null when no SQL answers the question), `tables` (`schema.relation`), `assumptions` (reading of an ambiguous question, business definitions, default filters, weak joins).
 
-`ChatAgent.ask(question)` → `ChatResult`: short run id (logs only), status (`done`, `budget_spent` with or without an output, `invalid_output`, `failed`), output, error, last violations, model calls, tool calls, corrections, prompt / cached / completion tokens, time, and the **trace** (step, tool, arguments, outcome `ok` / `refused` / `error` / `not_run` / `unknown_tool`, answer length, time, first line).
+`ChatAgent.ask(history, question, listener)` → `ChatResult` (`ask(question)` = no history, no listener). **History**: the session's earlier messages (`ChatTurn`), given after the system prompt as user / assistant messages; an answer is rendered with its SQL, tables and assumptions, so a follow-up can start from them (the prompt's "Earlier messages" paragraph says how). **Listener** (`ChatListener`): hears each tool call as it starts, with the tool's `activity` text ("Running query"). `ChatResult`: short run id (logs only), status (`done`, `budget_spent` with or without an output, `invalid_output`, `failed`), output, error, last violations, model calls, tool calls, corrections, prompt / cached / completion tokens, the first call's prompt tokens (context size), time, and the **trace** (step, tool, arguments, outcome `ok` / `refused` / `error` / `not_run` / `unknown_tool`, answer length, time, first line).
 
 ## Config
 
@@ -76,4 +76,4 @@ Chat tools implement `ChatTool`, not `AgentTool`: the table agent's nodes take e
 - PII guard on `run_sql` results (columns whose exposure withholds values).
 - Repeated / looping tool-call detection.
 - More tools only from traces (e.g. value lookup, lexical search, join path).
-- API, session, memory, storing runs and traces.
+- Storing runs and traces.

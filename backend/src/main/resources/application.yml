@@ -71,8 +71,17 @@ delveq:
   # Document Generation (cards + search documents)
   document:
     embedding-batch-size: 100
+  # users: no login yet, every connection acts as this user
+  users:
+    default-username: admin
   # chat agent: answers one question (own budget, separate from the table agent's; model settings are shared)
   chat:
+    # one session per user: cleared right after the answer to its max-questions-th question
+    session:
+      max-questions: 20
+      warn-before: 1            # tell the user when this many questions are left (1 = after the 19th answer)
+    ws:
+      allowed-origins: ["http://localhost:*", "http://127.0.0.1:*"]
     agent:
       budget:
         llm-calls: 20           # the last call is offered no tools, so the model must answer

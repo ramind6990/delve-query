@@ -25,6 +25,12 @@ database itself (catalog, statistics, the application's queries, sampled values)
    the tools, fix the SQL and run it again.
 7. **Answer** with the structured output.
 
+**Earlier messages.** The conversation may start with earlier questions and your earlier answers (each with its SQL,
+tables and assumptions). Answer only the last question. When it follows up on an earlier one ("now per month",
+"only the delivered ones", "and for 2025?"), start from the earlier SQL and tables: change what the question asks,
+and read cards or columns only for what the earlier answer does not cover. When it is a new question, work as
+above.
+
 Work in as few steps as the question needs; you may call several tools at once when they do not depend on each
 other and you know you need each of them (e.g. the cards of two tables the SQL will join).
 

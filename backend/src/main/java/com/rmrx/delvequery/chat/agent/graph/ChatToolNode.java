@@ -62,6 +62,7 @@ public class ChatToolNode implements NodeAction<ChatAgentState> {
                                                     + "). Answer now with the structured output.");
             } else {
                 used++;
+                announce(state, call);
                 o = execute(call, ran);
             }
             long ms = (System.nanoTime() - started) / 1_000_000;
@@ -84,6 +85,25 @@ public class ChatToolNode implements NodeAction<ChatAgentState> {
         }
         out.put(ChatAgentState.ROUTE, ChatAgentState.Route.LLM);
         return out;
+    }
+
+    /** Tells the run's listener what the tool is about to do; a listener failure never stops the run. */
+    private void announce(ChatAgentState state, AssistantMessage.ToolCall call) {
+        ChatTool tool = tools.get(call.name());
+        String text = "Working";
+        if (tool != null) {
+            try {
+                String raw = call.arguments() == null || call.arguments().isBlank() ? "{}" : call.arguments();
+                text = tool.activity(json.readTree(raw));
+            } catch (RuntimeException e) {
+                text = tool.activity(json.createObjectNode());
+            }
+        }
+        try {
+            state.listener().onActivity(call.name(), text);
+        } catch (RuntimeException e) {
+            log.warn("Chat {} listener failed: {}", state.runId(), e.toString());
+        }
     }
 
     private Outcome execute(AssistantMessage.ToolCall call, List<String> ran) {

@@ -75,6 +75,16 @@ final class ChatToolArgs {
         return out;
     }
 
+    /** The table the arguments name, for a progress message; never throws. */
+    static String describe(JsonNode args) {
+        String schema = args.path("schema").asString("");
+        String relation = args.path("relation").asString("");
+        if (relation.isBlank()) {
+            return "a table";
+        }
+        return schema.isBlank() ? relation : schema + "." + relation;
+    }
+
     /**
      * {@code schema} and {@code relation}. Lenient on one common slip: a qualified {@code relation}
      * ({@code public.orders}) without a schema is split.

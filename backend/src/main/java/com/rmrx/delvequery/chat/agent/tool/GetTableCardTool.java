@@ -46,6 +46,11 @@ public class GetTableCardTool implements ChatTool {
     }
 
     @Override
+    public String activity(JsonNode args) {
+        return "Reading the card of " + ChatToolArgs.describe(args);
+    }
+
+    @Override
     public ChatToolResult execute(JsonNode args) {
         ChatToolArgs.TableRef t = ChatToolArgs.table(args);
         return documents.card(databases.activeName(), t.schema(), t.relation())

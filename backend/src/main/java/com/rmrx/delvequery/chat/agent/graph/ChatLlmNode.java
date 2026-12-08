@@ -77,6 +77,9 @@ public class ChatLlmNode implements NodeAction<ChatAgentState> {
                 reply.promptTokens(), reply.cachedTokens(), reply.completionTokens());
         added.add(reply.message());
         out.put(ChatAgentState.MESSAGES, added);
+        if (state.llmCalls() == 0) {
+            out.put(ChatAgentState.FIRST_PROMPT_TOKENS, reply.promptTokens());
+        }
         out.put(ChatAgentState.LLM_CALLS, state.llmCalls() + 1);
         out.put(ChatAgentState.PROMPT_TOKENS, state.promptTokens() + reply.promptTokens());
         out.put(ChatAgentState.COMPLETION_TOKENS, state.completionTokens() + reply.completionTokens());

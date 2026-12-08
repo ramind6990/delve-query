@@ -85,6 +85,12 @@ public class SearchTablesTool implements ChatTool {
     }
 
     @Override
+    public String activity(JsonNode args) {
+        String q = args.path("query").asString("");
+        return q.isBlank() ? "Searching tables" : "Searching tables for “" + q + "”";
+    }
+
+    @Override
     public ChatToolResult execute(JsonNode args) {
         String query = ChatToolArgs.text(args, "query");
         int k = Math.max(1, Math.min(props.maxK(), ChatToolArgs.optInt(args, "k", props.defaultK())));

@@ -29,7 +29,8 @@ import org.springframework.stereotype.Service;
 /**
  * Answers one business question about the active datasource: finds tables through the embedded documents, reads
  * their cards and column blocks, runs read-only SQL on the target and answers with a structured output. One message
- * in, one answer out: no session, no memory, nothing stored yet (the result carries the tool trace).
+ * in, one answer out; the caller may pass the session's earlier messages as context. Nothing is stored here (the
+ * result carries the tool trace).
  * <pre>
  * prepare -> llm -> guard -+- tool calls -> tools -> llm
  *                          \- final answer -> validate -+- ok -> END (done / budget_spent)
@@ -71,17 +72,30 @@ public class ChatAgent {
                 .compile(CompileConfig.builder().recursionLimit(RECURSION_LIMIT).build());
     }
 
-    /** Answers {@code question}, synchronously. */
+    /** Answers {@code question} with no earlier messages, synchronously. */
     public ChatResult ask(String question) {
+        return ask(List.of(), question, ChatListener.NONE);
+    }
+
+    /**
+     * Answers {@code question}, synchronously, with the session's earlier messages as context.
+     *
+     * @param history  earlier questions and answers, oldest first
+     * @param listener hears each tool call as it starts
+     */
+    public ChatResult ask(List<ChatTurn> history, String question, ChatListener listener) {
         if (question == null || question.isBlank()) {
             throw new IllegalArgumentException("The question is empty");
         }
         String runId = UUID.randomUUID().toString().substring(0, 8);
         long started = System.nanoTime();
-        log.info("Chat {}: \"{}\" (budget {})", runId, question.strip(), props.budget());
+        log.info("Chat {}: \"{}\" ({} earlier messages, budget {})", runId, question.strip(), history.size(),
+                props.budget());
         Map<String, Object> input = new HashMap<>();
         input.put(ChatAgentState.RUN_ID, runId);
         input.put(ChatAgentState.QUESTION, question.strip());
+        input.put(ChatAgentState.HISTORY, List.copyOf(history));
+        input.put(ChatAgentState.LISTENER, listener == null ? ChatListener.NONE : listener);
         ChatAgentState state;
         try {
             state = graph.invoke(input, RunnableConfig.builder().disableCloneState().build())
@@ -89,14 +103,14 @@ public class ChatAgent {
         } catch (RuntimeException e) {
             log.error("Chat {} failed", runId, e);
             return new ChatResult(runId, question, ChatRunStatus.FAILED, null, e.toString(), List.of(), 0, 0, 0, 0, 0,
-                    0, millis(started), List.of());
+                    0, 0, millis(started), List.of());
         }
         ChatRunStatus status = state.status() == ChatRunStatus.RUNNING ? ChatRunStatus.FAILED : state.status();
         String error = state.status() == ChatRunStatus.RUNNING ? "The graph ended without an outcome" : state.error();
         List<String> violations = state.output() == null ? state.violations() : List.of();
         ChatResult result = new ChatResult(runId, question, status, state.output(), error, violations,
                 state.llmCalls(), state.toolCalls(), state.retries(), state.promptTokens(), state.completionTokens(),
-                state.cachedTokens(), millis(started), state.trace());
+                state.cachedTokens(), state.firstPromptTokens(), millis(started), state.trace());
         log.info("Chat {}: {} ({} model calls, {} tool calls {}, {} corrections, {} in / {} cached / {} out tokens, "
                  + "{} ms)", runId, status.key(), result.llmCalls(), result.toolCalls(),
                 state.trace().stream().map(TraceEntry::tool).toList(), result.corrections(), result.promptTokens(),

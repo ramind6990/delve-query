@@ -57,6 +57,11 @@ public class RunSqlTool implements ChatTool {
     }
 
     @Override
+    public String activity(JsonNode args) {
+        return "Running query";
+    }
+
+    @Override
     public ChatToolResult execute(JsonNode args) {
         String sql = ChatToolArgs.text(args, "sql");
         List<String> problems = ReadOnlySql.problems(sql, props.maxRows());

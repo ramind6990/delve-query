@@ -24,6 +24,11 @@ public interface ChatTool {
 
     ChatToolResult execute(JsonNode args);
 
+    /** What the tool does with these arguments, for the user while it runs ("Running query"). Never throws. */
+    default String activity(JsonNode args) {
+        return "Working";
+    }
+
     /** The tool as the model client sees it: name, description and schema; running it that way is a bug. */
     default AgentTool definition() {
         return new Definition(this);

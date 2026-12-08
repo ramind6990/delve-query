@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.rmrx.delvequery.chat.agent.ChatListener;
 import com.rmrx.delvequery.chat.agent.ChatRunStatus;
+import com.rmrx.delvequery.chat.agent.ChatTurn;
 import com.rmrx.delvequery.chat.agent.TraceEntry;
 import com.rmrx.delvequery.chat.agent.output.ChatOutput;
 import org.bsc.langgraph4j.state.AgentState;
@@ -21,6 +23,12 @@ public class ChatAgentState extends AgentState {
 
     public static final String RUN_ID = "run_id";
     public static final String QUESTION = "question";
+    /** Earlier messages of the session ({@link ChatTurn}), oldest first. */
+    public static final String HISTORY = "history";
+    /** Hears tool activity ({@link ChatListener}). */
+    public static final String LISTENER = "listener";
+    /** Prompt tokens of the first model call: system prompt + history + question. */
+    public static final String FIRST_PROMPT_TOKENS = "first_prompt_tokens";
     public static final String MESSAGES = "messages";
     /** Every tool call ({@link TraceEntry}). */
     public static final String TRACE = "trace";
@@ -70,6 +78,18 @@ public class ChatAgentState extends AgentState {
 
     public String question() {
         return this.<String>value(QUESTION).orElseThrow();
+    }
+
+    public List<ChatTurn> history() {
+        return this.<List<ChatTurn>>value(HISTORY).orElse(List.of());
+    }
+
+    public ChatListener listener() {
+        return this.<ChatListener>value(LISTENER).orElse(ChatListener.NONE);
+    }
+
+    public long firstPromptTokens() {
+        return this.<Long>value(FIRST_PROMPT_TOKENS).orElse(0L);
     }
 
     public List<Message> messages() {

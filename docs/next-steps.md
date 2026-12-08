@@ -14,8 +14,10 @@ The **admin UI** has its first page ([frontend/README.md](../frontend/README.md)
 
 The **chat agent** is built as an agent only ([chat-agent.md](chat-agent.md)): one question in, a structured answer out, with five tools (`search_tables`, `get_table_card`, `get_table_columns`, `get_table_queries`, `run_sql` on the target, read-only and LIMIT-checked) and a tool trace per run. No API, UI, session or memory yet.
 
+The chat **session and WebSocket** are built on the backend ([chat-session.md](chat-session.md)): users (entity + role, no login), one session per user in the database with the earlier questions and answers as context, a context limit that warns and then clears the session, and `/api/chat/ws` streaming progress per tool call and the answer.
+
 Next:
-1. **Chat agent**: try it on real questions (`ChatAgentLiveDevTest`), then API, session and memory.
+1. **Chat page** in the UI over `/api/chat/ws`.
 
 ## Decisions so far
 

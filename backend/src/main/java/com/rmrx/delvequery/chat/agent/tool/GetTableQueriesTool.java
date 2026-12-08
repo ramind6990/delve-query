@@ -60,6 +60,11 @@ public class GetTableQueriesTool implements ChatTool {
     }
 
     @Override
+    public String activity(JsonNode args) {
+        return "Looking at how " + ChatToolArgs.describe(args) + " is usually queried";
+    }
+
+    @Override
     public ChatToolResult execute(JsonNode args) {
         ChatToolArgs.TableRef t = ChatToolArgs.table(args);
         String column = ChatToolArgs.optText(args, "column");

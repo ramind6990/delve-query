@@ -1,5 +1,6 @@
 package com.rmrx.delvequery.chat.agent.tool;
 
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -49,6 +50,14 @@ public class GetTableColumnsTool implements ChatTool {
                                 "columns": {"type": "array", "items": {"type": "string"},
                                             "description": "column names; omit for all columns"}},
                  "required": ["schema", "relation"], "additionalProperties": false}""";
+    }
+
+    @Override
+    public String activity(JsonNode args) {
+        List<String> columns = new ArrayList<>();
+        args.path("columns").forEach(c -> columns.add(c.asString("")));
+        return columns.isEmpty() ? "Reading the columns of " + ChatToolArgs.describe(args)
+                : "Reading " + String.join(", ", columns) + " of " + ChatToolArgs.describe(args);
     }
 
     @Override
