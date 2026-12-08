@@ -29,11 +29,31 @@ The admin runs a **harvest** on a target database from the Harvest page. It has 
 4. **Document Generation.** Renders a card per table and column and embeds short search documents (OpenAI
    embeddings, pgvector).
 
+<p align="center">
+  <a href="assets/screenshots/harvest.png"><img src="assets/screenshots/harvest.png" alt="Harvest page" width="640"></a>
+  <br><sub>Harvest: the four steps, tables labeled parents first, and one agent run's details</sub>
+</p>
+
+<p align="center">
+  <a href="assets/screenshots/questions.png"><img src="assets/screenshots/questions.png" alt="Questions page" width="640"></a>
+  <br><sub>Questions: the agent's question on an opaque code, with its guess and the options to answer</sub>
+</p>
+
 The **chat** (ADMIN and STAFF) then answers questions about a harvested datasource. The chat agent searches the
 documents for tables, reads their cards and columns, runs read-only SQL on the target (single `SELECT`, row limit,
 timeout), and replies with the answer, the SQL and its assumptions. Follow-up questions keep the session's context.
 
+<p align="center">
+  <a href="assets/screenshots/chat.png"><img src="assets/screenshots/chat.png" alt="Chat page" width="640"></a>
+  <br><sub>Chat: a follow-up question grouped per clinic, with the SQL that ran</sub>
+</p>
+
 Other pages: **Knowledge** (every fact and its evidence, per table) and **Data Map** (the join graph, grouped).
+
+<p align="center">
+  <a href="assets/screenshots/data-map.png"><img src="assets/screenshots/data-map.png" alt="Data Map page" width="640"></a>
+  <br><sub>Data Map: hubs and lookups on the left, groups of tables, declared (solid) and inferred (dashed) links</sub>
+</p>
 
 ## Stack
 
