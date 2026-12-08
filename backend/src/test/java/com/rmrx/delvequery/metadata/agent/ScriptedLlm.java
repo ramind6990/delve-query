@@ -16,7 +16,7 @@ import org.springframework.ai.chat.messages.Message;
 public class ScriptedLlm implements LlmClient {
 
     /** What one call received. */
-    record Call(List<Message> messages, List<String> tools, boolean schema, String forcedTool) {
+    public record Call(List<Message> messages, List<String> tools, boolean schema, String forcedTool) {
     }
 
     private final Deque<Function<List<Message>, Reply>> steps = new ArrayDeque<>();
@@ -33,7 +33,7 @@ public class ScriptedLlm implements LlmClient {
         return this;
     }
 
-    ScriptedLlm thenTools(String... nameArgPairs) {
+    public ScriptedLlm thenTools(String... nameArgPairs) {
         List<AssistantMessage.ToolCall> list = new ArrayList<>();
         for (int i = 0; i < nameArgPairs.length; i += 2) {
             list.add(new AssistantMessage.ToolCall("call_" + ids.incrementAndGet(), "function", nameArgPairs[i],
@@ -42,12 +42,12 @@ public class ScriptedLlm implements LlmClient {
         return then(m -> new Reply(AssistantMessage.builder().toolCalls(list).build(), 100, 10, 0));
     }
 
-    ScriptedLlm thenAnswer(String content) {
+    public ScriptedLlm thenAnswer(String content) {
         return then(m -> new Reply(AssistantMessage.builder().content(content).build(), 100, 10, 0));
     }
 
     /** Builds the answer from what the run has seen so far (e.g. a question id from a tool answer). */
-    ScriptedLlm thenAnswer(Function<List<Message>, String> content) {
+    public ScriptedLlm thenAnswer(Function<List<Message>, String> content) {
         return then(m -> new Reply(AssistantMessage.builder().content(content.apply(m)).build(), 100, 10, 0));
     }
 
@@ -57,11 +57,11 @@ public class ScriptedLlm implements LlmClient {
         });
     }
 
-    synchronized List<Call> calls() {
+    public synchronized List<Call> calls() {
         return List.copyOf(calls);
     }
 
-    synchronized int remaining() {
+    public synchronized int remaining() {
         return steps.size();
     }
 

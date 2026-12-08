@@ -28,6 +28,12 @@ public class Databases implements DisposableBean {
      */
     public static final String HARVEST_TAG = "/* delveq harvest */";
 
+    /**
+     * Leading comment of the chat agent's own SQL on a target. Query mining leaves it out too, so the agent never
+     * learns from its own queries.
+     */
+    public static final String CHAT_TAG = "/* delveq chat */";
+
     private final DelveqProperties props;
     private final Db app;
     private final Map<String, Db> targets = new ConcurrentHashMap<>();

@@ -12,10 +12,10 @@ The **batch flow over all tables** is built ([table-agent.md](metadata/table-age
 
 The **admin UI** has its first page ([frontend/README.md](../frontend/README.md)): Angular 21 with `@ngrx/signals`, the harvest flow page with the four steps across the top, a panel per step (stages, table list with tokens and cached tokens, run detail, documents), and the client-side loop that starts one item at a time, pauses while tables wait for answers, and survives a page reload. Questions, Knowledge and Chat are placeholders.
 
+The **chat agent** is built as an agent only ([chat-agent.md](chat-agent.md)): one question in, a structured answer out, with five tools (`search_tables`, `get_table_card`, `get_table_columns`, `get_table_queries`, `run_sql` on the target, read-only and LIMIT-checked) and a tool trace per run. No API, UI, session or memory yet.
+
 Next:
-1. **Questions page**: answer escalated questions (`POST /api/questions/answers`); the armed flow then resolves the ready tables by itself.
-2. **Knowledge page**: tables, facts, edges, evidence, cards.
-3. **Assistant agent** with its search tools (`search_tables`, `get_table_card`, `get_table_columns`).
+1. **Chat agent**: try it on real questions (`ChatAgentLiveDevTest`), then API, session and memory.
 
 ## Decisions so far
 
@@ -46,4 +46,5 @@ Next:
 - **Person names** without a name hint are not detected (name-only columns, names inside text). Planned: Microsoft Presidio sidecar called over HTTP; languages decided then. See [profiling.md](metadata/profiling.md).
 - **Dev-DB tests touch real dev data**: `TableAgentDevDbTest` deletes the agent's facts, edges and questions of `order_items`, `cat_heads` and `profile_cases` after each test (real ones included), and every `@SpringBootTest` runs `StartupRecovery`, which marks a run in progress in a running application `failed`. Run dev-DB tests only when the application is idle, and re-run the agent on those tables afterwards.
 - **Retrieval**: lexical search and value lookup are postponed; `RetrievalSmokeDevTest` (manual, `DELVEQ_RETRIEVAL_SMOKE=1`) prints top hits per question to decide.
+- **Chat agent `run_sql` and PII**: values of columns whose exposure withholds them are not hidden from query results yet.
 - **Lock is in memory** (`BatchLock`): one application instance only. Progress is polled (`harvest_run.stage`, `agent_run`); no events, no cancellation.

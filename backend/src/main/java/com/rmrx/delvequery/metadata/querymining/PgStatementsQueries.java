@@ -22,12 +22,15 @@ public final class PgStatementsQueries {
             FROM %s.pg_stat_statements_info i
             """;
 
-    /** Also leaves out the harvest's own statements ({@link Databases#HARVEST_TAG}). */
+    /**
+     * Also leaves out the harvest's own statements ({@link Databases#HARVEST_TAG}) and the chat agent's
+     * ({@link Databases#CHAT_TAG}).
+     */
     private static final String COUNTED = """
             dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
               AND queryid IS NOT NULL AND calls > 0 AND query <> '<insufficient privilege>'
-              AND NOT starts_with(query, '%s')
-            """.formatted(Databases.HARVEST_TAG);
+              AND NOT starts_with(query, '%s') AND NOT starts_with(query, '%s')
+            """.formatted(Databases.HARVEST_TAG, Databases.CHAT_TAG);
 
     /** The {@code :maxStatements} most called statements. */
     public static final String TOP_QUERYIDS = "SELECT queryid FROM %s.pg_stat_statements WHERE " + COUNTED + """

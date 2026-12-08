@@ -12,7 +12,7 @@ import static com.rmrx.delvequery.metadata.querymining.QueryMiningTables.STATEME
  * SQL of the agent's tools on our database. Params: {@code :datasource} and every
  * {@link com.rmrx.delvequery.metadata.knowledge.Vocabulary#PARAMS vocabulary value}, plus those named per query.
  */
-final class AgentToolQueries {
+public final class AgentToolQueries {
 
     /**
      * One row per relation ({@code :schemaName} null = all): kind, comment, estimated rows, column count, keys with
@@ -59,7 +59,7 @@ final class AgentToolQueries {
      * The most called mined statements using a relation ({@code :columnName} null) or one of its columns, on either
      * side of a join. Statements are normalized ({@code $n} instead of values); view definitions included.
      */
-    static final String QUERIES = """
+    public static final String QUERIES = """
             SELECT s.origin, s.relation_name AS view_name, s.command, s.calls, s.query
             FROM %s s
             WHERE s.datasource = :datasource AND s.parse_error IS NULL

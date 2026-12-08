@@ -5,6 +5,7 @@ import java.util.Map;
 
 import javax.sql.DataSource;
 
+import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SimplePropertySqlParameterSource;
@@ -38,6 +39,14 @@ public final class Db {
 
     public <T> List<T> query(String sql, Map<String, ?> params, RowMapper<T> mapper) {
         return jdbc.sql(sql).params(params).query(mapper).list();
+    }
+
+    /**
+     * Runs {@code sql} exactly as given, without named-parameter parsing (so {@code ?}, {@code :} and {@code ::} in
+     * it stay untouched), and reads the whole result with {@code extractor}.
+     */
+    public <T> T queryRaw(String sql, ResultSetExtractor<T> extractor) {
+        return named.getJdbcTemplate().query(sql, extractor);
     }
 
     public int update(String sql, Map<String, ?> params) {

@@ -71,3 +71,17 @@ delveq:
   # Document Generation (cards + search documents)
   document:
     embedding-batch-size: 100
+  # chat agent: answers one question (own budget, separate from the table agent's; model settings are shared)
+  chat:
+    agent:
+      budget:
+        llm-calls: 20           # the last call is offered no tools, so the model must answer
+        tool-calls: 40          # refused calls count; once spent, the model must answer
+        validation-retries: 2
+      max-rows: 50              # run_sql: highest top-level LIMIT accepted, rows returned at most
+      sql-timeout: 15s          # run_sql: statement timeout
+      max-cell-chars: 200       # run_sql: a longer cell is cut
+      search:
+        default-k: 5            # search_tables: tables returned by default
+        max-k: 10
+        documents: 40           # nearest documents read before rolling them up to tables
