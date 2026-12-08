@@ -26,7 +26,7 @@ public class SearchTablesTool implements ChatTool {
 
     static final String NAME = "search_tables";
 
-    /** Below this cosine similarity a match is weak (seen on the dev seed: right tables score ~0.35–0.6). */
+    /** Below this cosine similarity a match is weak (right tables typically score ~0.35–0.6). */
     static final double WEAK = 0.3;
 
     /** Matched columns shown per table at most. */

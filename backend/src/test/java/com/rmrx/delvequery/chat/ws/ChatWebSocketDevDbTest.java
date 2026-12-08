@@ -43,18 +43,16 @@ import tools.jackson.databind.ObjectMapper;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "delveq.agent.llm-retry.attempts=1"})
-@EnabledIf("devDatabasesUp")
+@EnabledIf("appDatabaseUp")
 class ChatWebSocketDevDbTest {
 
     static final String USERNAME = "chat-ws-test";
     /** A datasource the test declares harvested (no real harvest needed: the model is scripted). */
     static final String DS = "chat-test-ds";
 
-    static boolean devDatabasesUp() {
-        try (Connection a = DriverManager.getConnection("jdbc:postgresql://localhost:5440/delveq", "delveq", "delveq");
-             Connection t = DriverManager.getConnection("jdbc:postgresql://localhost:5441/delveq-ds", "delveq-ds",
-                     "delveq-ds")) {
-            return a.isValid(2) && t.isValid(2);
+    static boolean appDatabaseUp() {
+        try (Connection a = DriverManager.getConnection("jdbc:postgresql://localhost:5440/delveq", "delveq", "delveq")) {
+            return a.isValid(2);
         } catch (Exception e) {
             return false;
         }

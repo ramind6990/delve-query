@@ -35,14 +35,12 @@ import tools.jackson.databind.ObjectMapper;
  * handshake (token as {@code access_token}).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@EnabledIf("devDatabasesUp")
+@EnabledIf("appDatabaseUp")
 class AuthDevDbTest {
 
-    static boolean devDatabasesUp() {
-        try (Connection a = DriverManager.getConnection("jdbc:postgresql://localhost:5440/delveq", "delveq", "delveq");
-             Connection t = DriverManager.getConnection("jdbc:postgresql://localhost:5441/delveq-ds", "delveq-ds",
-                     "delveq-ds")) {
-            return a.isValid(2) && t.isValid(2);
+    static boolean appDatabaseUp() {
+        try (Connection a = DriverManager.getConnection("jdbc:postgresql://localhost:5440/delveq", "delveq", "delveq")) {
+            return a.isValid(2);
         } catch (Exception e) {
             return false;
         }
