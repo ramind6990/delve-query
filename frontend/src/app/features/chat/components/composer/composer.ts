@@ -13,9 +13,11 @@ const MAX_HEIGHT_PX = 160;
   selector: 'app-composer',
   imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.is-locked]': 'locked()' },
   template: `
     <div class="box">
-      <textarea #area rows="1" placeholder="Ask about your data" aria-label="Question" [value]="text()"
+      <textarea #area rows="1" aria-label="Question" [value]="text()" [disabled]="locked()"
+                [placeholder]="locked() ? 'No harvested datasource to ask about' : 'Ask about your data'"
                 (input)="onInput(area.value)" (keydown.enter)="onEnter($any($event))"></textarea>
       <button type="button" class="send" [class.running]="running()"
               [attr.aria-label]="running() ? 'Answering' : 'Send'" [attr.aria-disabled]="!canSend()"
@@ -31,6 +33,8 @@ const MAX_HEIGHT_PX = 160;
       background: var(--surface); border: 1px solid var(--border-strong); border-radius: 16px;
     }
     .box:focus-within { border-color: var(--accent); }
+    :host(.is-locked) .box { background: var(--surface-muted); }
+    textarea:disabled { cursor: not-allowed; }
     textarea {
       flex: 1; min-height: 0; height: 24px; max-height: ${MAX_HEIGHT_PX}px; padding: 2px 0; margin-bottom: 4px;
       border: none; outline: none; resize: none; background: transparent; line-height: 1.45;
@@ -48,13 +52,15 @@ const MAX_HEIGHT_PX = 160;
 export class Composer {
   readonly running = input(false);
   readonly connected = input(true);
+  /** Nothing to ask about: the box is disabled. */
+  readonly locked = input(false);
   readonly send = output<string>();
 
   protected readonly text = signal('');
   private readonly area = viewChild.required<ElementRef<HTMLTextAreaElement>>('area');
 
   protected canSend(): boolean {
-    return !this.running() && this.connected() && this.text().trim().length > 0;
+    return !this.locked() && !this.running() && this.connected() && this.text().trim().length > 0;
   }
 
   protected onInput(value: string): void {

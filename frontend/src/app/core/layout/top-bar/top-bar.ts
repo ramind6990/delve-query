@@ -39,7 +39,7 @@ export class TopBar {
     const name = this.flow?.overview()?.datasource;
     return name ? [name] : [];
   });
-  /** The Data map needs the finished metadata harvest of the active datasource. */
+  /** The Data Map needs the finished metadata harvest of the active datasource. */
   protected readonly mapReady = computed(() => this.flow?.overview()?.metadata.status === 'done');
   protected readonly openQuestions = computed(() => this.flow?.overview()?.resolution.openQuestions ?? 0);
   protected readonly busyText = computed(() => {

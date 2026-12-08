@@ -62,14 +62,14 @@ public class RunSqlTool implements ChatTool {
     }
 
     @Override
-    public ChatToolResult execute(JsonNode args) {
+    public ChatToolResult execute(JsonNode args, String datasource) {
         String sql = ChatToolArgs.text(args, "sql");
         List<String> problems = ReadOnlySql.problems(sql, props.maxRows());
         if (!problems.isEmpty()) {
             throw new ToolRefusal(String.join(" ", problems));
         }
         String tagged = Databases.CHAT_TAG + "\n" + stripSemicolons(sql);
-        Db target = databases.active();
+        Db target = databases.target(datasource);
         long started = System.nanoTime();
         Table[] result = new Table[1];
         try {

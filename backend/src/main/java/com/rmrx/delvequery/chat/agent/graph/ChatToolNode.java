@@ -63,7 +63,7 @@ public class ChatToolNode implements NodeAction<ChatAgentState> {
             } else {
                 used++;
                 announce(state, call);
-                o = execute(call, ran);
+                o = execute(state, call, ran);
             }
             long ms = (System.nanoTime() - started) / 1_000_000;
             log.info("Chat {} tool #{} {}({}) -> {} {} ({} chars, {} ms)", state.runId(), used, call.name(),
@@ -106,7 +106,7 @@ public class ChatToolNode implements NodeAction<ChatAgentState> {
         }
     }
 
-    private Outcome execute(AssistantMessage.ToolCall call, List<String> ran) {
+    private Outcome execute(ChatAgentState state, AssistantMessage.ToolCall call, List<String> ran) {
         ChatTool tool = tools.get(call.name());
         if (tool == null) {
             return new Outcome(TraceEntry.UNKNOWN_TOOL, "Unknown tool '" + call.name() + "'. Tools: "
@@ -120,7 +120,7 @@ public class ChatToolNode implements NodeAction<ChatAgentState> {
             return new Outcome(TraceEntry.REFUSED, "Refused: the arguments are not valid JSON.");
         }
         try {
-            ChatToolResult result = tool.execute(args);
+            ChatToolResult result = tool.execute(args, state.datasource());
             if (result.ranSql() != null) {
                 ran.add(ReadOnlySql.normalize(result.ranSql()));
             }

@@ -36,12 +36,12 @@ spring:
         model: ${DELVEQ_EMBEDDING_MODEL:text-embedding-3-small}
 
 delveq:
-  active-datasource: delveq-ds-sample
+  active-datasource: delveq-vet-clinic
   statement-timeout: 30s
   lock-timeout: 5s
   datasources:
     # map key = name written to every `datasource` column
-    delveq-ds-sample:
+    delveq-vet-clinic:
       url: ${SAMPLE_DB_URL:jdbc:postgresql://localhost:5441/delveq-ds}
       username: ${SAMPLE_DB_USER:delveq-ds}
       password: ${SAMPLE_DB_PASSWORD:delveq-ds}

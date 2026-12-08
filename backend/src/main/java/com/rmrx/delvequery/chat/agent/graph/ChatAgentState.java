@@ -25,6 +25,8 @@ public class ChatAgentState extends AgentState {
     public static final String QUESTION = "question";
     /** Earlier messages of the session ({@link ChatTurn}), oldest first. */
     public static final String HISTORY = "history";
+    /** The datasource the question is about; every tool reads it. */
+    public static final String DATASOURCE = "datasource";
     /** Hears tool activity ({@link ChatListener}). */
     public static final String LISTENER = "listener";
     /** Prompt tokens of the first model call: system prompt + history + question. */
@@ -78,6 +80,10 @@ public class ChatAgentState extends AgentState {
 
     public String question() {
         return this.<String>value(QUESTION).orElseThrow();
+    }
+
+    public String datasource() {
+        return this.<String>value(DATASOURCE).orElseThrow();
     }
 
     public List<ChatTurn> history() {

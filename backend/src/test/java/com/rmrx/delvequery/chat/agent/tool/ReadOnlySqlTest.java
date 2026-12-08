@@ -16,6 +16,8 @@ class ReadOnlySqlTest {
             "select id, total_cents / 100.0 AS total from public.orders where created_at >= CURRENT_DATE - INTERVAL '6 months' order by id limit 50;",
             "WITH paid AS (SELECT * FROM public.orders WHERE payment_method = 'paypal') SELECT count(*) FROM paid LIMIT 1",
             "SELECT a FROM t1 UNION ALL SELECT b FROM t2 LIMIT 10",
+            "(SELECT a FROM t1) UNION (SELECT b FROM t2) LIMIT 10",
+            "SELECT a FROM t1 INTERSECT SELECT b FROM t2 FETCH FIRST 5 ROWS ONLY",
             "SELECT o.data->>'k', o.tags ? 'x', o.created_at::date FROM public.orders o LIMIT 5",
             "SELECT id FROM public.orders FETCH FIRST 10 ROWS ONLY",
             "SELECT id FROM public.orders LIMIT 10 OFFSET 20"
@@ -82,6 +84,18 @@ class ReadOnlySqlTest {
                 .contains("Add a top-level LIMIT");
         assertThat(ReadOnlySql.problems("SELECT * FROM public.orders LIMIT 500", MAX)).singleElement().asString()
                 .contains("above the maximum of 50");
+    }
+
+    @Test
+    void requiresATopLevelLimitOnSetOperations() {
+        assertThat(ReadOnlySql.problems("SELECT a FROM t1 UNION ALL SELECT b FROM t2", MAX)).singleElement()
+                .asString().contains("Add a top-level LIMIT");
+        assertThat(ReadOnlySql.problems("SELECT a FROM t1 UNION ALL (SELECT b FROM t2 LIMIT 10)", MAX))
+                .singleElement().asString().contains("Add a top-level LIMIT");
+        assertThat(ReadOnlySql.problems("SELECT a FROM t1 UNION SELECT b FROM t2 LIMIT 500", MAX))
+                .singleElement().asString().contains("above the maximum of 50");
+        assertThat(ReadOnlySql.problems("(SELECT a FROM t1) EXCEPT (SELECT b FROM t2) LIMIT 500", MAX))
+                .singleElement().asString().contains("above the maximum of 50");
     }
 
     @Test

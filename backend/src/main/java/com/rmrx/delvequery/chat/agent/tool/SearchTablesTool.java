@@ -91,10 +91,9 @@ public class SearchTablesTool implements ChatTool {
     }
 
     @Override
-    public ChatToolResult execute(JsonNode args) {
+    public ChatToolResult execute(JsonNode args, String datasource) {
         String query = ChatToolArgs.text(args, "query");
         int k = Math.max(1, Math.min(props.maxK(), ChatToolArgs.optInt(args, "k", props.defaultK())));
-        String datasource = databases.activeName();
         String vector = Embedder.literal(embedder.embed(query));
         List<Hit> hits = databases.app().query(NEAREST,
                 Map.of("q", vector, "datasource", datasource, "limit", Math.max(k, props.documents())),

@@ -1,5 +1,6 @@
 export * from './agent.api';
 export * from './agent.models';
+export * from './chat.api';
 export * from './chat.models';
 export * from './documents.api';
 export * from './documents.models';

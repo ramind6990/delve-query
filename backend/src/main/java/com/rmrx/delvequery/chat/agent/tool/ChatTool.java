@@ -22,7 +22,8 @@ public interface ChatTool {
     /** JSON schema of the arguments (an object). */
     String inputSchema();
 
-    ChatToolResult execute(JsonNode args);
+    /** Runs the tool on {@code datasource}, the database the user asks about. */
+    ChatToolResult execute(JsonNode args, String datasource);
 
     /** What the tool does with these arguments, for the user while it runs ("Running query"). Never throws. */
     default String activity(JsonNode args) {

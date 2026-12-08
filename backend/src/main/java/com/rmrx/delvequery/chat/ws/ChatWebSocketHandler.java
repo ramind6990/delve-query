@@ -30,7 +30,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * The chat over a WebSocket ({@code /api/chat/ws}, protocol in {@link ChatFrames}). Every connection acts as the
- * {@link CurrentUser}; a user's connections (tabs) all get every frame of the user's session. A question runs on a
+ * {@link CurrentUser}; a user's connections (tabs) all get every frame of the user's session, which is about one
+ * datasource with a finished harvest (the client opens it, and names it with every question). A question runs on a
  * virtual thread, never on the socket's thread; while it runs the agent's tool calls go out as {@code progress}
  * frames, then the answer and, when the session is nearly full or was just cleared, a frame saying so.
  */
@@ -47,8 +48,8 @@ public class ChatWebSocketHandler extends TextWebSocketHandler implements Dispos
     private final CurrentUser currentUser;
     private final ObjectMapper json;
     private final Map<Long, Set<WebSocketSession>> connections = new ConcurrentHashMap<>();
-    /** Users with a question accepted here and not answered yet (so a second one is refused before it starts). */
-    private final Set<Long> running = ConcurrentHashMap.newKeySet();
+    /** Users with a question accepted here and not answered yet, and its datasource (a second one is refused). */
+    private final Map<Long, String> running = new ConcurrentHashMap<>();
     private final ExecutorService runs = Executors.newVirtualThreadPerTaskExecutor();
 
     public ChatWebSocketHandler(ChatSessionService sessions, CurrentUser currentUser, ObjectMapper json) {
@@ -63,15 +64,6 @@ public class ChatWebSocketHandler extends TextWebSocketHandler implements Dispos
         WebSocketSession ws = new ConcurrentWebSocketSessionDecorator(raw, SEND_TIME_LIMIT_MS, BUFFER_SIZE_LIMIT);
         raw.getAttributes().put(USER, user);
         connections.computeIfAbsent(user.id(), id -> ConcurrentHashMap.newKeySet()).add(ws);
-        SessionView view = sessions.open(user);
-        if (view.cleared() != null) {
-            send(ws, new ChatFrames.Cleared(view.cleared().key(),
-                    "The database changed, so the session was cleared."));
-        }
-        send(ws, new ChatFrames.Session(view.messages(), view.questions(), view.maxQuestions(), view.state().key()));
-        if (running.contains(user.id())) {
-            send(ws, new ChatFrames.Progress(null, "Thinking"));
-        }
     }
 
     @Override
@@ -86,9 +78,10 @@ public class ChatWebSocketHandler extends TextWebSocketHandler implements Dispos
             return;
         }
         switch (in.type() == null ? "" : in.type()) {
-            case "ask" -> ask(user, ws, in.text());
+            case "open" -> open(user, ws, in.datasource());
+            case "ask" -> ask(user, ws, in.text(), in.datasource());
             case "clear" -> {
-                if (!running.contains(user.id()) && sessions.clear(user)) {
+                if (!running.containsKey(user.id()) && sessions.clear(user)) {
                     broadcast(user, new ChatFrames.Cleared(ClearReason.USER.key(), "The session was cleared."));
                 } else {
                     send(ws, new ChatFrames.Error("busy", "Wait for the answer before clearing the session."));
@@ -98,21 +91,67 @@ public class ChatWebSocketHandler extends TextWebSocketHandler implements Dispos
         }
     }
 
-    private void ask(AppUser user, WebSocketSession ws, String text) {
+    /** Sends the session about {@code datasource}; a switch clears it, and every tab of the user hears that. */
+    private void open(AppUser user, WebSocketSession ws, String datasource) {
+        if (!sessions.ready(datasource)) {
+            send(ws, new ChatFrames.Error("no_harvest", ChatSessionService.noHarvest(datasource)));
+            return;
+        }
+        String runningOn = running.get(user.id());
+        if (runningOn != null && !runningOn.equals(datasource)) {
+            send(ws, new ChatFrames.Error("busy", "Wait for the answer before switching the datasource."));
+            return;
+        }
+        SessionView view = sessions.open(user, datasource);
+        if (!opened(user, view)) {
+            send(ws, session(view));
+        }
+        if (runningOn != null) {
+            send(ws, new ChatFrames.Progress(null, "Thinking"));
+        }
+    }
+
+    /** When opening cleared the session (datasource switch): tells every tab, with the new session. */
+    private boolean opened(AppUser user, SessionView view) {
+        if (view.cleared() == null) {
+            return false;
+        }
+        broadcast(user, new ChatFrames.Cleared(view.cleared().key(),
+                "Switched to " + view.datasource() + ", so the session was cleared."));
+        broadcast(user, session(view));
+        return true;
+    }
+
+    private static ChatFrames.Session session(SessionView view) {
+        return new ChatFrames.Session(view.datasource(), view.messages(), view.questions(), view.maxQuestions(),
+                view.state().key());
+    }
+
+    private void ask(AppUser user, WebSocketSession ws, String text, String datasource) {
         if (text == null || text.isBlank()) {
             send(ws, new ChatFrames.Error("empty", "The question is empty."));
             return;
         }
-        if (!running.add(user.id())) {
+        if (!sessions.ready(datasource)) {
+            send(ws, new ChatFrames.Error("no_harvest", ChatSessionService.noHarvest(datasource)));
+            return;
+        }
+        if (running.putIfAbsent(user.id(), datasource) != null) {
             send(ws, new ChatFrames.Error("busy", "The previous question is still being answered."));
             return;
+        }
+        try {
+            opened(user, sessions.open(user, datasource));
+        } catch (RuntimeException e) {
+            running.remove(user.id());
+            throw e;
         }
         broadcast(user, new ChatFrames.Question(text.strip()));
         broadcast(user, new ChatFrames.Progress(null, "Thinking"));
         runs.submit(() -> {
             TurnResult result;
             try {
-                result = sessions.ask(user, text,
+                result = sessions.ask(user, datasource, text,
                         (tool, activity) -> broadcast(user, new ChatFrames.Progress(tool, activity)));
             } finally {
                 running.remove(user.id());

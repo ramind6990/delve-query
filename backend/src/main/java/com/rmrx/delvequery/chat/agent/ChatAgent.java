@@ -27,7 +27,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * Answers one business question about the active datasource: finds tables through the embedded documents, reads
+ * Answers one business question about a datasource the caller names: finds tables through the embedded documents, reads
  * their cards and column blocks, runs read-only SQL on the target and answers with a structured output. One message
  * in, one answer out; the caller may pass the session's earlier messages as context. Nothing is stored here (the
  * result carries the tool trace).
@@ -72,28 +72,25 @@ public class ChatAgent {
                 .compile(CompileConfig.builder().recursionLimit(RECURSION_LIMIT).build());
     }
 
-    /** Answers {@code question} with no earlier messages, synchronously. */
-    public ChatResult ask(String question) {
-        return ask(List.of(), question, ChatListener.NONE);
-    }
-
     /**
-     * Answers {@code question}, synchronously, with the session's earlier messages as context.
+     * Answers {@code question} about {@code datasource}, synchronously, with the session's earlier messages as context.
      *
-     * @param history  earlier questions and answers, oldest first
-     * @param listener hears each tool call as it starts
+     * @param datasource a configured datasource with a finished harvest; every tool reads it
+     * @param history    earlier questions and answers, oldest first
+     * @param listener   hears each tool call as it starts
      */
-    public ChatResult ask(List<ChatTurn> history, String question, ChatListener listener) {
+    public ChatResult ask(String datasource, List<ChatTurn> history, String question, ChatListener listener) {
         if (question == null || question.isBlank()) {
             throw new IllegalArgumentException("The question is empty");
         }
         String runId = UUID.randomUUID().toString().substring(0, 8);
         long started = System.nanoTime();
-        log.info("Chat {}: \"{}\" ({} earlier messages, budget {})", runId, question.strip(), history.size(),
-                props.budget());
+        log.info("Chat {} on {}: \"{}\" ({} earlier messages, budget {})", runId, datasource, question.strip(),
+                history.size(), props.budget());
         Map<String, Object> input = new HashMap<>();
         input.put(ChatAgentState.RUN_ID, runId);
         input.put(ChatAgentState.QUESTION, question.strip());
+        input.put(ChatAgentState.DATASOURCE, datasource);
         input.put(ChatAgentState.HISTORY, List.copyOf(history));
         input.put(ChatAgentState.LISTENER, listener == null ? ChatListener.NONE : listener);
         ChatAgentState state;

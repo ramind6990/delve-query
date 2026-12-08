@@ -5,7 +5,12 @@ export type ChatRole = 'user' | 'assistant';
 /** Where the session stands after an answer. */
 export type ChatSessionState = 'ok' | 'near_limit' | 'cleared';
 export type ChatClearReason = 'limit' | 'user' | 'datasource';
-export type ChatErrorCode = 'empty' | 'busy' | 'no_answer' | 'failed' | 'bad_request';
+export type ChatErrorCode = 'empty' | 'busy' | 'no_harvest' | 'no_answer' | 'failed' | 'bad_request';
+
+/** A datasource the chat can ask about (its harvest is finished). */
+export interface ChatDatasource {
+  name: string;
+}
 
 /** A stored question or answer. An answer keeps its SQL, the tables it used and its assumptions. */
 export interface ChatMessage {
@@ -23,7 +28,14 @@ export interface ChatMessage {
 
 /** Frames the server sends. */
 export type ChatFrame =
-  | { type: 'session'; messages: ChatMessage[]; questions: number; maxQuestions: number; state: ChatSessionState }
+  | {
+      type: 'session';
+      datasource: string;
+      messages: ChatMessage[];
+      questions: number;
+      maxQuestions: number;
+      state: ChatSessionState;
+    }
   | { type: 'question'; text: string }
   | { type: 'progress'; tool: string | null; text: string }
   | {
@@ -39,4 +51,7 @@ export type ChatFrame =
   | { type: 'error'; code: ChatErrorCode; message: string };
 
 /** Frames the client sends. */
-export type ChatRequest = { type: 'ask'; text: string } | { type: 'clear' };
+export type ChatRequest =
+  | { type: 'open'; datasource: string }
+  | { type: 'ask'; text: string; datasource: string }
+  | { type: 'clear' };

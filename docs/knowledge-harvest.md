@@ -175,7 +175,7 @@ Seven finished tables (64 columns), `text-embedding-3-small`, plain cosine searc
 ### Later
 
 - **Search tools** for the assistant: `search_tables(query, k)` (column hits rolled up to tables), `get_table_card(table)`, `get_table_columns(table, columns?)`.
-- **Lexical search** (tsvector / `pg_trgm` on names) if the retrieval smoke test (`RetrievalSmokeDevTest`) shows exact names or abbreviations missed.
+- **Lexical search** (tsvector / `pg_trgm` on names) if a retrieval smoke test shows exact names or abbreviations missed.
 - **Value lookup** ("Germany" → `'DE'`): values are in the column blocks, not searchable yet.
 - **Clustering** of tables and **business concepts**: postponed. Concepts are open-ended; they may come from the learning stage (questions, answers and their SQL).
 - **Post-run validation** over all tables (required fields, edge invariants, reference-signal audit): not built.

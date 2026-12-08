@@ -49,7 +49,7 @@ mvn spring-boot:run
 curl -X POST http://localhost:8080/api/harvest     # 204 when done
 ```
 
-[`backend/dev/sample-target.sql`](../../backend/dev/sample-target.sql) creates a sample target that can be re-run. It has enums, five tables with most column types, every constraint kind, btree/gin/partial/expression/sorted indexes, a partitioned table, two views, a materialized view, comments, and a `crm` schema outside the filter that holds a cross-schema FK target.
+`sample-target.sql` (a former dev fixture, since removed) creates a sample target that can be re-run. It has enums, five tables with most column types, every constraint kind, btree/gin/partial/expression/sorted indexes, a partitioned table, two views, a materialized view, comments, and a `crm` schema outside the filter that holds a cross-schema FK target.
 
 ## Code layout
 
@@ -184,7 +184,7 @@ Example (`cat_cases.phase`, enum `order_status` with `CHECK (phase IN ('pending'
 
 Against the sample target (schema filter `public`): 1 schema, 3 enums, 8 relations, 73 columns, 27 constraints, 22 indexes (before the profiling and catalog cases were added). Partitions and `crm` are absent, the FK into `crm` keeps its names with a null `fk_ref_relation_id`, and a second harvest gives identical counts.
 
-Stage 1b: [`backend/dev/sample-target.sql`](../../backend/dev/sample-target.sql) adds catalog cases (`cat_heads`, `cat_cases`, `cat_profiles`): a unique index without constraint, a partial unique index, an OR-chain CHECK, enum + CHECK columns, a NOT VALID CHECK and FK, a composite FK, a self reference and a 1:1 FK. [`backend/dev/catalog-checks.sql`](../../backend/dev/catalog-checks.sql) runs 25 checks (invariants: cited evidence exists in the same relation, one fact per subject and field, evidence for every relation, column, FK and CHECK, `key_membership` exactly on the columns of a key and never empty; exact keys, positions, allowed values, comments and column definitions). `CheckValuesTest` covers the parser. All pass, together with the statistics, query mining and profiling checks, after two consecutive harvests with identical counts.
+Stage 1b: `sample-target.sql` (a former dev fixture, since removed) adds catalog cases (`cat_heads`, `cat_cases`, `cat_profiles`): a unique index without constraint, a partial unique index, an OR-chain CHECK, enum + CHECK columns, a NOT VALID CHECK and FK, a composite FK, a self reference and a 1:1 FK. `catalog-checks.sql` (a former dev fixture, since removed) runs 25 checks (invariants: cited evidence exists in the same relation, one fact per subject and field, evidence for every relation, column, FK and CHECK, `key_membership` exactly on the columns of a key and never empty; exact keys, positions, allowed values, comments and column definitions). `CheckValuesTest` covers the parser. All pass, together with the statistics, query mining and profiling checks, after two consecutive harvests with identical counts.
 
 ## Not yet done
 

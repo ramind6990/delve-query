@@ -16,7 +16,10 @@ import { Toasts } from './core/notices/toasts';
     <main><router-outlet /></main>
     <app-toasts />
   `,
-  styles: `main { padding: 16px 20px 40px; max-width: 1500px; margin: 0 auto; }`,
+  styles: `
+    :host { display: flex; flex-direction: column; min-height: 100dvh; }
+    app-top-bar { flex: none; }
+  `,
 })
 export class App {
   protected readonly auth = inject(AuthStore);

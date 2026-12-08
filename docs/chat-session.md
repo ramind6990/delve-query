@@ -20,8 +20,9 @@ The backend side of the Chat page: users, one chat session per user, and the Web
 Tables (`V10__users_chat.sql`): `chat_session (user_id UNIQUE, datasource)` and `chat_message (session_id, role user|assistant, text, sql, tables, assumptions, status)`, deleted by cascade when the session is.
 
 `ChatSessionService` (independent of the transport):
-- `open(user)`: the session, created empty when missing; a session about another datasource than the active one is cleared (`datasource`).
-- `ask(user, question, listener)`: one question at a time per user (`busy`). Gives the agent the session's messages as history (`ChatAgent.ask(history, question, listener)`); stores the question and answer only when an answer came (`Answered`), else stores nothing (`Refused`: `empty`, `busy`, `no_answer`, `failed`).
+- `ready(datasource)`: the datasource is configured and has a finished harvest — its latest Document Generation run is `done` (`ChatDatasources`; the agent needs the documents and cards). `GET /api/chat/datasources` (ADMIN and STAFF) lists the ready ones.
+- `open(user, datasource)`: the session, created empty when missing; a session about another datasource is cleared (`datasource`).
+- `ask(user, datasource, question, listener)`: refused with `no_harvest` unless the datasource is ready; one question at a time per user (`busy`). Gives the agent the datasource and the session's messages as history (`ChatAgent.ask(datasource, history, question, listener)`: every tool reads and queries that datasource, and the system prompt ends with `Database: <name>`); stores the question and answer only when an answer came (`Answered`), else stores nothing (`Refused`: `empty`, `busy`, `no_harvest`, `no_answer`, `failed`).
 - `clear(user)`: refused while a question runs.
 - **Limit**: `questions` = the session's user messages, with the one just answered. After an answer: `≥ max-questions` → cleared (`cleared`); `≥ max-questions − warn-before` → `near_limit`; else `ok`. The log line of each answer also gives the prompt tokens the run started from, to watch how the context grows.
 
@@ -31,17 +32,20 @@ Tables (`V10__users_chat.sql`): `chat_session (user_id UNIQUE, datasource)` and 
 
 | Direction | `type` | Fields |
 |---|---|---|
-| client → server | `ask` | `text` |
+| client → server | `open` | `datasource` — after connecting, and to switch |
+| client → server | `ask` | `text`, `datasource` (a switch clears the session first) |
 | client → server | `clear` | |
-| server → client | `session` | `messages[]` (`id, role, text, sql, tables, assumptions, status, createdAt`), `questions`, `maxQuestions`, `state` — on connect |
+| server → client | `session` | `messages[]` (`id, role, text, sql, tables, assumptions, status, createdAt`), `questions`, `maxQuestions`, `state`, `datasource` — on `open`, and to every tab when a switch cleared the session |
 | server → client | `question` | `text` — a question was accepted |
 | server → client | `progress` | `tool` (null for "Thinking"), `text`: "Searching tables for “…”", "Reading the card of public.orders", "Reading a, b of public.orders", "Looking at how public.orders is usually queried", "Running query" |
 | server → client | `answer` | `question` and `message` (both stored), `questions`, `maxQuestions`, `state` (`ok`, `near_limit`, `cleared`) |
 | server → client | `session_near_limit` | `questions`, `maxQuestions`, `text` ("One more question, then the session will be cleared.") — after an answer |
-| server → client | `session_cleared` | `reason` (`limit` after an answer, `user`, `datasource` on connect), `text` |
-| server → client | `error` | `code` (`empty`, `busy`, `no_answer`, `failed`, `bad_request`), `message` |
+| server → client | `session_cleared` | `reason` (`limit` after an answer, `user`, `datasource` on a switch), `text` |
+| server → client | `error` | `code` (`empty`, `busy`, `no_harvest`, `no_answer`, `failed`, `bad_request`), `message` |
 
-A connection opened while a question runs gets a `progress` "Thinking" after its `session`.
+A connection that opens the running question's datasource gets a `progress` "Thinking" after its `session`; switching to another one while a question runs is refused (`busy`).
+
+The Chat page lists the ready datasources (STAFF too) and remembers the picked one; with none it does not connect, disables the message box and says there is no harvest to ask about.
 
 ## Config
 
@@ -49,8 +53,8 @@ A connection opened while a question runs gets a `progress` "Thinking" after its
 
 ## Tests
 
-- `ChatSessionServiceDevDbTest` (dev application database, scripted model, own user): turns stored and sent back as history; near limit then cleared; failed run stores nothing; one question at a time; empty question; datasource change.
-- `ChatWebSocketDevDbTest` (random port, scripted model, own staff user and token): `session` on connect; `question` → `progress` (Thinking, tool) → `answer`; `clear`; bad frames.
+- `ChatSessionServiceDevDbTest` (dev application database, scripted model, own user): turns stored and sent back as history; near limit then cleared; failed run stores nothing; one question at a time; empty question; datasource change; `no_harvest`; the model is told the datasource. Readiness is stubbed, so no harvest is needed.
+- `ChatWebSocketDevDbTest` (random port, scripted model, own staff user and token): `open` → `session`; `question` → `progress` (Thinking, tool) → `answer`; `clear`; bad frames; `no_harvest` on `open` and `ask`.
 
 ## Later
 

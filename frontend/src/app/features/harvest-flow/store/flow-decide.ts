@@ -8,7 +8,7 @@ export type FlowAction =
   | { kind: 'resolve'; table: BatchTable }
   | { kind: 'documents' }
   | { kind: 'wait-answers'; waiting: number }
-  | { kind: 'done'; failedTables: number }
+  | { kind: 'done'; failedTables: number; documentsFailed: boolean }
   | { kind: 'stop'; reason: string };
 
 export interface DecideInput {
@@ -57,5 +57,17 @@ export function decideNext({ overview, tables, attempted, reharvest }: DecideInp
   const docs = overview.documents.status;
   if ((docs === 'todo' || docs === 'failed') && !attempted.has(attemptKey.documents)) return { kind: 'documents' };
 
-  return { kind: 'done', failedTables: tables.filter((t) => t.status === 'failed').length };
+  return {
+    kind: 'done',
+    failedTables: tables.filter((t) => t.status === 'failed').length,
+    documentsFailed: docs === 'failed',
+  };
+}
+
+/** What went wrong in a finished flow, for its notice: "2 tables failed, document generation failed". */
+export function flowErrors(done: { failedTables: number; documentsFailed: boolean }): string {
+  const parts: string[] = [];
+  if (done.failedTables) parts.push(`${done.failedTables} table${done.failedTables === 1 ? '' : 's'} failed`);
+  if (done.documentsFailed) parts.push('document generation failed');
+  return parts.join(', ');
 }

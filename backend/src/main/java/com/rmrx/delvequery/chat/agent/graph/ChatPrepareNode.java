@@ -28,7 +28,7 @@ public class ChatPrepareNode implements NodeAction<ChatAgentState> {
     @Override
     public Map<String, Object> apply(ChatAgentState state) {
         List<Message> messages = new ArrayList<>();
-        messages.add(new SystemMessage(prompt.system()));
+        messages.add(new SystemMessage(prompt.system() + "\n\nDatabase: " + state.datasource()));
         for (ChatTurn turn : state.history()) {
             messages.add(turn.role() == ChatTurn.Role.USER ? new UserMessage(turn.render())
                     : AssistantMessage.builder().content(turn.render()).build());

@@ -11,6 +11,6 @@ export const routes: Routes = [
   { path: 'harvest', title: 'Harvest · delve-query', canActivate: [authGuard, roleGuard('ADMIN')], loadComponent: () => import('./pages/harvest/harvest.page').then((m) => m.HarvestPage) },
   { path: 'questions', title: 'Questions · delve-query', canActivate: [authGuard, roleGuard('ADMIN')], loadComponent: () => import('./pages/questions/questions.page').then((m) => m.QuestionsPage) },
   { path: 'knowledge', title: 'Knowledge · delve-query', canActivate: [authGuard, roleGuard('ADMIN')], loadComponent: () => import('./pages/knowledge/knowledge.page').then((m) => m.KnowledgePage) },
-  { path: 'data-map', title: 'Data map · delve-query', canActivate: [authGuard, roleGuard('ADMIN'), metadataReadyGuard], loadComponent: () => import('./pages/data-map/data-map.page').then((m) => m.DataMapPage) },
+  { path: 'data-map', title: 'Data Map · delve-query', canActivate: [authGuard, roleGuard('ADMIN'), metadataReadyGuard], loadComponent: () => import('./pages/data-map/data-map.page').then((m) => m.DataMapPage) },
   { path: '**', redirectTo: 'chat' },
 ];

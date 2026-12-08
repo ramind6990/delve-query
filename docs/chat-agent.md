@@ -68,8 +68,8 @@ Chat tools implement `ChatTool`, not `AgentTool`: the table agent's nodes take e
 ## Tests
 
 - `ReadOnlySqlTest`: accepted and refused SQL.
-- `ChatAgentDevDbTest` (dev databases with documents, scripted model, fake embedder returning a stored table vector): search → card → columns → run_sql → answer; refused SQL fed back; SQL in the answer that did not run is sent back; corrections run out; tool budget and last model call force an answer without tools; model failure.
-- `ChatAgentLiveDevTest` (manual, `DELVEQ_CHAT_LIVE=1`, question in `DELVEQ_CHAT_QUESTION`): one real run, prints answer, SQL, assumptions, usage and trace.
+- `ChatAgentDevDbTest` (removed with the old dev seed; dev databases with documents, scripted model, fake embedder returning a stored table vector): search → card → columns → run_sql → answer; refused SQL fed back; SQL in the answer that did not run is sent back; corrections run out; tool budget and last model call force an answer without tools; model failure.
+- `ChatAgentLiveDevTest` (removed with the old dev seed; manual, `DELVEQ_CHAT_LIVE=1`, question in `DELVEQ_CHAT_QUESTION`): one real run, prints answer, SQL, assumptions, usage and trace.
 
 ## Later
 

@@ -10,7 +10,6 @@ import com.rmrx.delvequery.chat.agent.ChatRunStatus;
 import com.rmrx.delvequery.chat.agent.output.ChatOutput;
 import com.rmrx.delvequery.chat.agent.tool.ReadOnlySql;
 import com.rmrx.delvequery.document.DocumentStore;
-import com.rmrx.delvequery.persistence.Databases;
 import org.bsc.langgraph4j.action.NodeAction;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -29,14 +28,11 @@ public class ChatValidateNode implements NodeAction<ChatAgentState> {
 
     private final ObjectMapper json;
     private final DocumentStore documents;
-    private final Databases databases;
     private final ChatAgentProperties.Budget budget;
 
-    public ChatValidateNode(ObjectMapper json, DocumentStore documents, Databases databases,
-                            ChatAgentProperties props) {
+    public ChatValidateNode(ObjectMapper json, DocumentStore documents, ChatAgentProperties props) {
         this.json = json;
         this.documents = documents;
-        this.databases = databases;
         this.budget = props.budget();
     }
 
@@ -56,7 +52,7 @@ public class ChatValidateNode implements NodeAction<ChatAgentState> {
             }
         }
         if (output != null) {
-            violations.addAll(check(output, state.ranSql()));
+            violations.addAll(check(output, state.ranSql(), state.datasource()));
         }
 
         Map<String, Object> out = new HashMap<>();
@@ -80,7 +76,7 @@ public class ChatValidateNode implements NodeAction<ChatAgentState> {
         return out;
     }
 
-    List<String> check(ChatOutput output, List<String> ranSql) {
+    List<String> check(ChatOutput output, List<String> ranSql, String datasource) {
         List<String> problems = new ArrayList<>();
         if (output.answer() == null || output.answer().isBlank()) {
             problems.add("'answer' is empty: write the answer for the user.");
@@ -90,7 +86,6 @@ public class ChatValidateNode implements NodeAction<ChatAgentState> {
             problems.add("'sql' was not run successfully with run_sql in this conversation. Give exactly the SQL "
                          + "you ran (and whose rows your answer uses), or run it first.");
         }
-        String datasource = databases.activeName();
         for (String table : output.tables()) {
             int dot = table.indexOf('.');
             if (dot <= 0 || dot == table.length() - 1) {

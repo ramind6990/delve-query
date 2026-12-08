@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
 
 import { AuthStore } from '../../../auth';
 import { NoticeStore } from '../../../core/notices/notice.store';
-import { ChatFrame, ChatMessage } from '../../../services/api';
+import { ChatApi, ChatDatasource, ChatFrame, ChatMessage } from '../../../services/api';
 import { CHAT_SOCKET, ChatStore, chatSocketUrl } from './chat.store';
 
 class FakeSocket {
@@ -37,8 +38,32 @@ function message(id: number, role: 'user' | 'assistant', text: string, sql: stri
   return { id, role, text, sql, tables: [], assumptions: [], status: role === 'assistant' ? 'done' : null, createdAt: '' };
 }
 
+function setUp(available: ChatDatasource[]) {
+  const sockets: FakeSocket[] = [];
+  const api = { datasources: vi.fn(() => of(available)) };
+  const auth = { token: () => 'tok en', isExpired: () => false, logout: vi.fn() };
+  TestBed.configureTestingModule({
+    providers: [
+      ChatStore,
+      { provide: AuthStore, useValue: auth },
+      { provide: ChatApi, useValue: api },
+      {
+        provide: CHAT_SOCKET,
+        useValue: (url: string) => {
+          const s = new FakeSocket(url);
+          sockets.push(s);
+          return s as unknown as WebSocket;
+        },
+      },
+    ],
+  });
+  return { sockets, api, auth, store: TestBed.inject(ChatStore), notices: TestBed.inject(NoticeStore) };
+}
+
 describe('ChatStore', () => {
   let sockets: FakeSocket[];
+  let api: { datasources: ReturnType<typeof vi.fn> };
+  let opened: unknown[];
   let store: InstanceType<typeof ChatStore>;
   let notices: InstanceType<typeof NoticeStore>;
   let auth: { token: () => string | null; isExpired: () => boolean; logout: ReturnType<typeof vi.fn> };
@@ -46,32 +71,43 @@ describe('ChatStore', () => {
   const socket = () => sockets[sockets.length - 1];
 
   beforeEach(() => {
-    sockets = [];
-    auth = { token: () => 'tok en', isExpired: () => false, logout: vi.fn() };
-    TestBed.configureTestingModule({
-      providers: [
-        ChatStore,
-        { provide: AuthStore, useValue: auth },
-        {
-          provide: CHAT_SOCKET,
-          useValue: (url: string) => {
-            const s = new FakeSocket(url);
-            sockets.push(s);
-            return s as unknown as WebSocket;
-          },
-        },
-      ],
-    });
-    store = TestBed.inject(ChatStore);
-    notices = TestBed.inject(NoticeStore);
+    localStorage.removeItem('delveq.chat.datasource');
+    ({ sockets, api, auth, store, notices } = setUp([{ name: 'ds-a' }, { name: 'ds-b' }]));
     socket().open();
+    opened = [...socket().sent];
+    socket().sent.length = 0;
     socket().receive({
-      type: 'session', messages: [message(1, 'user', 'how many orders?'), message(2, 'assistant', '1000', 'SELECT 1')],
+      type: 'session', datasource: 'ds-a', messages: [message(1, 'user', 'how many orders?'), message(2, 'assistant', '1000', 'SELECT 1')],
       questions: 1, maxQuestions: 20, state: 'ok',
     });
   });
 
   afterEach(() => store.disconnect());
+
+  it('opens the session about the first harvested datasource once connected', () => {
+    expect(store.datasources()).toEqual(['ds-a', 'ds-b']);
+    expect(store.datasource()).toBe('ds-a');
+    expect(store.locked()).toBe(false);
+    expect(opened).toEqual([{ type: 'open', datasource: 'ds-a' }]);
+  });
+
+  it('switches the datasource: opens its session and follows the session frame', () => {
+    store.selectDatasource('ds-b');
+    expect(socket().sent).toEqual([{ type: 'open', datasource: 'ds-b' }]);
+    expect(store.loaded()).toBe(false);
+    socket().receive({ type: 'session', datasource: 'ds-b', messages: [], questions: 0, maxQuestions: 20, state: 'ok' });
+    expect(store.datasource()).toBe('ds-b');
+    expect(store.messages()).toEqual([]);
+    expect(localStorage.getItem('delveq.chat.datasource')).toBe('ds-b');
+
+    store.selectDatasource('not-listed');
+    expect(socket().sent).toHaveLength(1);
+  });
+
+  it('loads the datasources again when the backend says one has no harvest', () => {
+    socket().receive({ type: 'error', code: 'no_harvest', message: 'No harvest.' });
+    expect(api.datasources).toHaveBeenCalledTimes(2);
+  });
 
   it('connects to the chat socket and loads the session', () => {
     expect(socket().url).toBe(chatSocketUrl('tok en'));
@@ -85,7 +121,7 @@ describe('ChatStore', () => {
 
   it('runs a question: question, progress, answer', () => {
     expect(store.ask('  per year?  ')).toBe(true);
-    expect(socket().sent).toEqual([{ type: 'ask', text: 'per year?' }]);
+    expect(socket().sent).toEqual([{ type: 'ask', text: 'per year?', datasource: 'ds-a' }]);
     expect(store.running()).toBe(true);
     expect(store.ask('another')).toBe(false);
 
@@ -144,6 +180,8 @@ describe('ChatStore', () => {
       expect(store.connected()).toBe(false);
       vi.advanceTimersByTime(1000);
       expect(sockets).toHaveLength(2);
+      socket().open();
+      expect(socket().sent).toEqual([{ type: 'open', datasource: 'ds-a' }]);
     } finally {
       vi.useRealTimers();
     }
@@ -160,5 +198,17 @@ describe('ChatStore', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('ChatStore without a harvested datasource', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('stays locked and does not connect', () => {
+    const { sockets, store } = setUp([]);
+    expect(store.locked()).toBe(true);
+    expect(store.datasource()).toBeNull();
+    expect(sockets).toHaveLength(0);
+    expect(store.ask('anything')).toBe(false);
   });
 });

@@ -18,7 +18,7 @@ import {
 import { formatAgo, humanize } from '../../../shared/util/format';
 import { tableKey } from '../../../shared/util/table-key';
 import { ChainState, STEPS, StepKey, StepView, TableRow } from '../flow.models';
-import { FlowAction, attemptKey, decideNext } from './flow-decide';
+import { FlowAction, attemptKey, decideNext, flowErrors } from './flow-decide';
 
 /** Poll intervals: something runs or the chain is armed / waiting for answers / nothing going on. */
 const POLL_BUSY_MS = 2000;
@@ -291,8 +291,8 @@ export const FlowStore = signalStore(
           return false;
         case 'done':
           patchState(store, { chain: 'idle' });
-          if (action.failedTables) {
-            notices.push('warning', `Flow finished; ${action.failedTables} table(s) failed. Continue retries them.`);
+          if (action.failedTables || action.documentsFailed) {
+            notices.push('danger', `Flow finished with errors: ${flowErrors(action)}. Continue retries.`);
           } else {
             notices.push('success', 'Flow finished.');
           }

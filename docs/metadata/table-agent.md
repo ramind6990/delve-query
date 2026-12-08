@@ -160,11 +160,11 @@ Structured output: `table` (table_type, grain, description, synonyms, soft_delet
 
 ### Tests
 
-`TableAgentDevDbTest` (dev databases, scripted model): tool loop to persisted facts; rejected output fed back then forced escalation; tool and step budgets; pending without a question; raised question not pending; transient vs permanent model failures; `set_edge`, `compare_columns`, `escalate_to_human` checks. `PromptLegendDevDbTest`: every kind of packet line rendered for the dev tables is explained in the prompt's legend.
+`TableAgentDevDbTest` (removed with the old dev seed; dev databases, scripted model): tool loop to persisted facts; rejected output fed back then forced escalation; tool and step budgets; pending without a question; raised question not pending; transient vs permanent model failures; `set_edge`, `compare_columns`, `escalate_to_human` checks. `PromptLegendDevDbTest` (also removed): every kind of packet line rendered for the dev tables is explained in the prompt's legend.
 
 ## Observed runs (dev seed, `order_items`)
 
-Real runs on `public.order_items` of the dev seed (`backend/dev/sample-target.sql`), model via the Responses API. The seed has three implicit references with no foreign key, comment or join in the workload (`wrt_pd_code` → `warranty_terms.code`, a text code; `pq2_id` → `price_quotes.id`, small bigint ids that also exist in other tables; `fgk_id` → `fulfillment_groups.id`, uuid) and one column nothing explains (`gdu_no_repeat`, bigint, 20 % distinct). What each run showed, and the rule it led to:
+Real runs on `public.order_items` of the dev seed (the former `backend/dev/sample-target.sql`, since removed), model via the Responses API. The seed has three implicit references with no foreign key, comment or join in the workload (`wrt_pd_code` → `warranty_terms.code`, a text code; `pq2_id` → `price_quotes.id`, small bigint ids that also exist in other tables; `fgk_id` → `fulfillment_groups.id`, uuid) and one column nothing explains (`gdu_no_repeat`, bigint, 20 % distinct). What each run showed, and the rule it led to:
 
 - **Prompt length.** A long prompt with per-scenario examples and a budget section cost 35 k tokens and gave filler; the short generic prompt with an expert persona and "learn the domain, do not assume it" gave sound descriptions at 13–20 k. Output fields nobody uses (`unit`, `related_columns`, `bridge`) produced filler and were dropped.
 - **Look across the database before asking.** Without that sentence the agent escalated `wrt_pd_code` after looking only at the parents of declared FKs. With it, it calls `list_tables`, opens the candidates and runs `compare_columns`.

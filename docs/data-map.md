@@ -1,6 +1,6 @@
-# Data map
+# Data Map
 
-An ADMIN page (`/data-map`, tab "Data map") that draws the tables of the active datasource and the edges between them.
+An ADMIN page (`/data-map`, tab "Data Map") that draws the tables of the active datasource and the edges between them.
 The tab and the route appear only once the metadata harvest of that datasource is `done` (edges from declared FKs exist
 from then on; inferred, polymorphic, jsonb and external edges are added as the table agent runs).
 

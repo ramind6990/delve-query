@@ -140,9 +140,10 @@ class AuthDevDbTest {
         WebSocketSession socket = new StandardWebSocketClient().execute(handler, headers, withToken)
                 .get(10, TimeUnit.SECONDS);
         try {
+            socket.sendMessage(new TextMessage("{\"type\": \"open\", \"datasource\": \"no-such-datasource\"}"));
             JsonNode frame = frames.poll(10, TimeUnit.SECONDS);
             assertThat(frame).isNotNull();
-            assertThat(frame.path("type").asString()).isIn("session", "session_cleared");
+            assertThat(frame.path("code").asString()).isEqualTo("no_harvest");
         } finally {
             socket.close();
         }

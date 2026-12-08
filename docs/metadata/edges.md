@@ -45,7 +45,7 @@ New vocabulary in `Vocabulary`: stage `edges`; enums `EdgeKind`, `EdgeStatus`, `
 
 ## Verified
 
-[`backend/dev/edge-checks.sql`](../../backend/dev/edge-checks.sql) runs 12 checks: one edge per declared FK; cited evidence exists and is catalog evidence of the child relation; all declared, active, 1.0, child and parent columns of equal length; no edge from query joins; N:1 vs 1:1 (1:1 cites the key evidence too); composite and self-referencing FKs; a NOT VALID FK; the FK into `crm`; a partitioned child. All pass after two consecutive harvests with identical counts.
+`edge-checks.sql` (a former dev fixture, since removed) runs 12 checks: one edge per declared FK; cited evidence exists and is catalog evidence of the child relation; all declared, active, 1.0, child and parent columns of equal length; no edge from query joins; N:1 vs 1:1 (1:1 cites the key evidence too); composite and self-referencing FKs; a NOT VALID FK; the FK into `crm`; a partitioned child. All pass after two consecutive harvests with identical counts.
 
 ## Purge
 

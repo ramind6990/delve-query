@@ -1,5 +1,5 @@
 import { BatchTable, Overview, StepStatus, TableStatus } from '../../../services/api';
-import { attemptKey, decideNext } from './flow-decide';
+import { attemptKey, decideNext, flowErrors } from './flow-decide';
 
 function table(relationName: string, status: TableStatus, resolveRounds = 0): BatchTable {
   return {
@@ -71,6 +71,19 @@ describe('decideNext', () => {
     expect(decideNext({ overview: overview('done', 'todo'), tables, attempted: none, reharvest: false }))
       .toEqual({ kind: 'documents' });
     expect(decideNext({ overview: overview('done', 'done'), tables, attempted: none, reharvest: false }))
-      .toEqual({ kind: 'done', failedTables: 0 });
+      .toEqual({ kind: 'done', failedTables: 0, documentsFailed: false });
+  });
+
+  it('is done with errors when document generation of this chain failed', () => {
+    const tables = [table('a', 'done'), table('b', 'failed')];
+    const tried = new Set([attemptKey.documents, attemptKey.label(tables[1])]);
+    expect(decideNext({ overview: overview('done', 'failed'), tables, attempted: tried, reharvest: false }))
+      .toEqual({ kind: 'done', failedTables: 1, documentsFailed: true });
+  });
+
+  it('names what failed in a finished flow', () => {
+    expect(flowErrors({ failedTables: 0, documentsFailed: true })).toBe('document generation failed');
+    expect(flowErrors({ failedTables: 2, documentsFailed: true })).toBe('2 tables failed, document generation failed');
+    expect(flowErrors({ failedTables: 1, documentsFailed: false })).toBe('1 table failed');
   });
 });

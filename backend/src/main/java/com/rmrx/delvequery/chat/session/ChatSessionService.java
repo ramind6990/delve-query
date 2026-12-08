@@ -5,13 +5,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.rmrx.delvequery.chat.ChatDatasources;
 import com.rmrx.delvequery.chat.agent.ChatAgent;
 import com.rmrx.delvequery.chat.agent.ChatListener;
 import com.rmrx.delvequery.chat.agent.ChatResult;
 import com.rmrx.delvequery.chat.agent.ChatRunStatus;
 import com.rmrx.delvequery.chat.agent.ChatTurn;
 import com.rmrx.delvequery.chat.session.ChatSessionStore.Session;
-import com.rmrx.delvequery.persistence.Databases;
 import com.rmrx.delvequery.user.AppUser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,7 +21,8 @@ import org.springframework.stereotype.Service;
  * One chat session per user: the questions and answers the agent gets as context for follow-ups. Not a history:
  * the session is cleared by the user, or by code once it holds {@code delveq.chat.session.max-questions} questions
  * (right after the answer to the last one, so the user still sees it). When only {@code warn-before} questions are
- * left, the user is told the session is nearly full. One question at a time per user. Independent of the transport.
+ * left, the user is told the session is nearly full. One question at a time per user. A session is about one
+ * datasource, which must have a finished harvest; asking about another one clears it. Independent of the transport.
  */
 @Service
 public class ChatSessionService {
@@ -43,7 +44,7 @@ public class ChatSessionService {
         LIMIT,
         /** The user asked. */
         USER,
-        /** The active datasource changed: the earlier answers are about another database. */
+        /** The user switched datasource: the earlier answers are about another database. */
         DATASOURCE;
 
         public String key() {
@@ -54,10 +55,11 @@ public class ChatSessionService {
     /**
      * The session as the UI opens it.
      *
-     * @param cleared set when opening it cleared it (datasource changed), else null
+     * @param datasource the database the session is about
+     * @param cleared    set when opening it cleared it (datasource changed), else null
      */
-    public record SessionView(List<ChatMessage> messages, int questions, int maxQuestions, ContextState state,
-                              ClearReason cleared) {
+    public record SessionView(String datasource, List<ChatMessage> messages, int questions, int maxQuestions,
+                              ContextState state, ClearReason cleared) {
     }
 
     /** The outcome of a question. */
@@ -76,39 +78,48 @@ public class ChatSessionService {
     /**
      * No answer: nothing was stored.
      *
-     * @param code {@code empty}, {@code busy}, {@code no_answer} (the agent gave none), {@code failed}
+     * @param code {@code empty}, {@code busy}, {@code no_harvest} (the datasource has no finished harvest),
+     *             {@code no_answer} (the agent gave none), {@code failed}
      */
     public record Refused(String code, String message) implements TurnResult {
     }
 
     private final ChatAgent agent;
     private final ChatSessionStore store;
-    private final Databases databases;
+    private final ChatDatasources datasources;
     private final ChatSessionProperties props;
     private final Map<Long, Boolean> inFlight = new ConcurrentHashMap<>();
 
-    public ChatSessionService(ChatAgent agent, ChatSessionStore store, Databases databases,
+    public ChatSessionService(ChatAgent agent, ChatSessionStore store, ChatDatasources datasources,
                               ChatSessionProperties props) {
         this.agent = agent;
         this.store = store;
-        this.databases = databases;
+        this.datasources = datasources;
         this.props = props;
     }
 
-    /** The user's session (created empty when there is none; cleared when it is about another datasource). */
-    public SessionView open(AppUser user) {
-        Session s = current(user);
+    /** True when the chat can answer about {@code datasource}: it is configured and its harvest is finished. */
+    public boolean ready(String datasource) {
+        return datasources.isReady(datasource);
+    }
+
+    /**
+     * The user's session about {@code datasource} (created empty when there is none; cleared when it is about
+     * another datasource). Callers check {@link #ready} first.
+     */
+    public SessionView open(AppUser user, String datasource) {
+        Session s = current(user, datasource);
         ClearReason cleared = null;
-        if (!s.datasource().equals(databases.activeName())) {
+        if (!s.datasource().equals(datasource)) {
             store.delete(user.id());
             log.info("Chat session of {} cleared: datasource changed from {} to {}", user.username(),
-                    s.datasource(), databases.activeName());
-            s = current(user);
+                    s.datasource(), datasource);
+            s = current(user, datasource);
             cleared = ClearReason.DATASOURCE;
         }
         List<ChatMessage> messages = store.messages(s.id());
         int questions = questions(messages);
-        return new SessionView(messages, questions, props.maxQuestions(), state(questions), cleared);
+        return new SessionView(datasource, messages, questions, props.maxQuestions(), state(questions), cleared);
     }
 
     /** True while a question of the user is being answered. */
@@ -117,20 +128,23 @@ public class ChatSessionService {
     }
 
     /**
-     * Answers {@code question} with the session's messages as context and stores both. Synchronous (seconds); the
-     * listener hears each tool call.
+     * Answers {@code question} about {@code datasource} with the session's messages as context and stores both.
+     * Synchronous (seconds); the listener hears each tool call. A session about another datasource is cleared first.
      */
-    public TurnResult ask(AppUser user, String question, ChatListener listener) {
+    public TurnResult ask(AppUser user, String datasource, String question, ChatListener listener) {
         if (question == null || question.isBlank()) {
             return new Refused("empty", "The question is empty.");
+        }
+        if (!ready(datasource)) {
+            return new Refused("no_harvest", noHarvest(datasource));
         }
         if (inFlight.putIfAbsent(user.id(), Boolean.TRUE) != null) {
             return new Refused("busy", "The previous question is still being answered.");
         }
         try {
-            SessionView view = open(user);
+            SessionView view = open(user, datasource);
             List<ChatTurn> history = view.messages().stream().map(ChatSessionService::turn).toList();
-            ChatResult result = agent.ask(history, question.strip(), listener);
+            ChatResult result = agent.ask(datasource, history, question.strip(), listener);
             if (result.output() == null) {
                 log.info("Chat session of {}: no answer ({}): {}", user.username(), result.status().key(),
                         result.error());
@@ -139,7 +153,7 @@ public class ChatSessionService {
                         : new Refused("no_answer", "The assistant could not answer ("
                                                    + result.status().key().replace('_', ' ') + "). Try rephrasing.");
             }
-            Session s = current(user);
+            Session s = current(user, datasource);
             ChatSessionStore.Turn stored = store.appendTurn(s.id(), question.strip(), result.output(),
                     result.status().key());
             int questions = view.questions() + 1;
@@ -168,8 +182,14 @@ public class ChatSessionService {
         return true;
     }
 
-    private Session current(AppUser user) {
-        return store.getOrCreate(user.id(), databases.activeName());
+    /** Why the chat cannot answer about {@code datasource}. */
+    public static String noHarvest(String datasource) {
+        return datasource == null || datasource.isBlank() ? "Choose a datasource to ask about."
+                : "There is no finished harvest on '" + datasource + "', so the assistant cannot answer about it yet.";
+    }
+
+    private Session current(AppUser user, String datasource) {
+        return store.getOrCreate(user.id(), datasource);
     }
 
     /** {@code questions}: the session's questions so far (with the one just answered). */

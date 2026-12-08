@@ -20,7 +20,9 @@ The **Chat page** is built ([frontend/README.md](../frontend/README.md#the-chat-
 
 **Login and roles** are built ([auth.md](auth.md)): a login page, an 8-hour JWT issued by `POST /api/auth/login` and checked by Spring Security's resource server, `GET /api/auth/me` to restore the session, two roles — STAFF (chat only) and ADMIN (everything) — checked with `@PreAuthorize` on the backend and route guards on the frontend. Seeded users: admin/admin and staff/staff.
 
-The **Data map** page is built ([data-map.md](data-map.md)): ADMIN only, shown once the metadata harvest of the active datasource is done; `GET /api/graph` serves tables and edges, and the frontend draws them with Cytoscape — hubs and lookups in their own lanes, the rest grouped by Louvain communities, with a Groups view from 80 tables on.
+The **Data Map** page is built ([data-map.md](data-map.md)): ADMIN only, shown once the metadata harvest of the active datasource is done; `GET /api/graph` serves tables and edges, and the frontend draws them with Cytoscape — hubs and lookups in their own lanes, the rest grouped by Louvain communities, with a Groups view from 80 tables on.
+
+The **dev target** is now a network of veterinary clinics ([`backend/dev/vet-clinics.sql`](../backend/dev/vet-clinics.sql)): 20 tables in five areas, `pets` and `staff` as hubs, 22 declared FKs, references the agent has to infer (some backed by joins in the query workload, some by names and values only, one polymorphic) and opaque codes in five tables the agent should ask about. [`backend/dev/wipe-metadata.sql`](../backend/dev/wipe-metadata.sql) empties the app database (all but users) before a fresh harvest.
 
 ## Decisions so far
 
@@ -41,15 +43,15 @@ The **Data map** page is built ([data-map.md](data-map.md)): ADMIN only, shown o
 
 ## Open issues
 
-- **Agent prompt legend** is in `prompts/table-agent-system.md`; `PromptLegendDevDbTest` fails when the packet renders a line kind the legend does not mention. Keep both in step when `PacketText` changes.
+- **Agent prompt legend** is in `prompts/table-agent-system.md`. Keep it in step with `PacketText` (the legend-drift test was removed with the old dev seed).
 - **Table agent, not built yet**: duplicate / looping tool-call detection, output guardrails, cancellation of a running run.
 - **Stale answers**: a re-harvest marks every question `stale`; their answers are kept but not used by the next harvest run yet.
 - **Table agent, seen on real runs**: `table_type` flips between runs (`event_log` / `current_state` for `order_items`); `value_aliases` sometimes lists values with empty aliases; with a value match alone the agent does not always test the other candidate tables (the 0.8 rule then makes it ask, which is acceptable).
 - **Persistence across full rebuilds**: escalated questions and their answers survive (see [table-agent.md](metadata/table-agent.md#escalated-questions)); `HumanStatements.rematerialize` re-creates their evidence but is not wired into a rebuild yet. The agent's own facts and edges are still lost by cascade and paid for again. Not designed yet.
-- **Resolve legend**: the resolve-only packet lines (`earlier`, `asked`, `why`, `answer`) are explained in `prompts/table-agent-resolve.md`; `PromptLegendDevDbTest` covers the harvest packet only.
+- **Resolve legend**: the resolve-only packet lines (`earlier`, `asked`, `why`, `answer`) are explained in `prompts/table-agent-resolve.md`.
 - **FK validation layer**: declared FKs are trusted at 1.0; `validated` (NOT VALID) is recorded so a later check can test them before the edge is created.
 - **Person names** without a name hint are not detected (name-only columns, names inside text). Planned: Microsoft Presidio sidecar called over HTTP; languages decided then. See [profiling.md](metadata/profiling.md).
-- **Dev-DB tests touch real dev data**: `TableAgentDevDbTest` deletes the agent's facts, edges and questions of `order_items`, `cat_heads` and `profile_cases` after each test (real ones included), and every `@SpringBootTest` runs `StartupRecovery`, which marks a run in progress in a running application `failed`. Run dev-DB tests only when the application is idle, and re-run the agent on those tables afterwards.
-- **Retrieval**: lexical search and value lookup are postponed; `RetrievalSmokeDevTest` (manual, `DELVEQ_RETRIEVAL_SMOKE=1`) prints top hits per question to decide.
+- **Tests independent of the dev seed**: the tests that needed the target database, its seed or harvested metadata were removed with the old shop seed (Table agent, batch, documents, knowledge, graph, chat agent, retrieval smoke, prompt legend, and the `dev/*-checks.sql` scripts). Left: unit tests and app-DB tests with a scripted model (auth, chat session, chat WebSocket). Proper seed-independent tests for those areas are still to write.
+- **Retrieval**: lexical search and value lookup are postponed.
 - **Chat agent `run_sql` and PII**: values of columns whose exposure withholds them are not hidden from query results yet.
 - **Lock is in memory** (`BatchLock`): one application instance only. Progress is polled (`harvest_run.stage`, `agent_run`); no events, no cancellation.

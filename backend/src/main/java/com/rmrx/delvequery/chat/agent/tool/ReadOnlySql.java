@@ -16,6 +16,7 @@ import net.sf.jsqlparser.statement.select.Limit;
 import net.sf.jsqlparser.statement.select.ParenthesedSelect;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
+import net.sf.jsqlparser.statement.select.SetOperationList;
 import net.sf.jsqlparser.statement.select.WithItem;
 
 /**
@@ -87,8 +88,21 @@ public final class ReadOnlySql {
         return List.of();
     }
 
-    /** The top-level row limit as a literal number, null when missing, {@code ALL} or not a literal. */
+    /**
+     * The top-level row limit as a literal number, null when missing, {@code ALL} or not a literal. In
+     * {@code SELECT … UNION SELECT … LIMIT n} PostgreSQL applies the trailing LIMIT to the whole set operation, but
+     * JSqlParser attaches it to the last branch when that branch is not in parentheses: it is read from there.
+     */
     private static Long topLevelRows(Select select) {
+        Long rows = rows(select);
+        if (rows == null && select instanceof SetOperationList set && select.getLimit() == null
+            && select.getFetch() == null && set.getSelects().getLast() instanceof PlainSelect last) {
+            rows = rows(last);
+        }
+        return rows;
+    }
+
+    private static Long rows(Select select) {
         Limit limit = select.getLimit();
         if (limit != null && !limit.isLimitAll() && !limit.isLimitNull()) {
             Expression rowCount = limit.getRowCount();

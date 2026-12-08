@@ -12,7 +12,10 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
+import com.rmrx.delvequery.chat.ChatDatasources;
+import com.rmrx.delvequery.config.DelveqProperties;
 import com.rmrx.delvequery.metadata.agent.ScriptedLlm;
+import com.rmrx.delvequery.metadata.batch.DocumentRunStore;
 import com.rmrx.delvequery.persistence.Databases;
 import com.rmrx.delvequery.security.TokenService;
 import com.rmrx.delvequery.user.UserStore;
@@ -44,6 +47,8 @@ import tools.jackson.databind.ObjectMapper;
 class ChatWebSocketDevDbTest {
 
     static final String USERNAME = "chat-ws-test";
+    /** A datasource the test declares harvested (no real harvest needed: the model is scripted). */
+    static final String DS = "chat-test-ds";
 
     static boolean devDatabasesUp() {
         try (Connection a = DriverManager.getConnection("jdbc:postgresql://localhost:5440/delveq", "delveq", "delveq");
@@ -61,6 +66,17 @@ class ChatWebSocketDevDbTest {
         @Primary
         ScriptedLlm scriptedLlm() {
             return new ScriptedLlm();
+        }
+
+        @Bean
+        @Primary
+        ChatDatasources chatDatasources(DelveqProperties props, DocumentRunStore runs) {
+            return new ChatDatasources(props, runs) {
+                @Override
+                public boolean isReady(String datasource) {
+                    return DS.equals(datasource);
+                }
+            };
         }
     }
 
@@ -112,14 +128,16 @@ class ChatWebSocketDevDbTest {
 
     @Test
     void sessionQuestionProgressAnswerAndClear() throws Exception {
+        send("{\"type\": \"open\", \"datasource\": \"" + DS + "\"}");
         JsonNode session = next();
         assertThat(session.path("type").asString()).isEqualTo("session");
+        assertThat(session.path("datasource").asString()).isEqualTo(DS);
         assertThat(session.path("messages").size()).isZero();
         assertThat(session.path("maxQuestions").asInt()).isPositive();
 
         llm.thenTools("get_table_card", "{\"schema\": \"public\", \"relation\": \"no_such_table\"}")
                 .thenAnswer("{\"answer\": \"No such data.\", \"sql\": null, \"tables\": [], \"assumptions\": []}");
-        send("{\"type\": \"ask\", \"text\": \"how many unicorns?\"}");
+        send("{\"type\": \"ask\", \"text\": \"how many unicorns?\", \"datasource\": \"" + DS + "\"}");
 
         List<JsonNode> got = new ArrayList<>();
         JsonNode f;
@@ -148,12 +166,22 @@ class ChatWebSocketDevDbTest {
 
     @Test
     void badFramesGetAnError() throws Exception {
-        next(); // session
         send("not json");
         assertThat(next().path("code").asString()).isEqualTo("bad_request");
         send("{\"type\": \"ask\", \"text\": \"  \"}");
         assertThat(next().path("code").asString()).isEqualTo("empty");
         send("{\"type\": \"dance\"}");
         assertThat(next().path("code").asString()).isEqualTo("bad_request");
+    }
+
+    @Test
+    void datasourceWithoutFinishedHarvestIsRefused() throws Exception {
+        send("{\"type\": \"open\", \"datasource\": \"not-harvested\"}");
+        assertThat(next().path("code").asString()).isEqualTo("no_harvest");
+        send("{\"type\": \"ask\", \"text\": \"hi\", \"datasource\": \"not-harvested\"}");
+        assertThat(next().path("code").asString()).isEqualTo("no_harvest");
+        send("{\"type\": \"ask\", \"text\": \"hi\"}");
+        assertThat(next().path("code").asString()).isEqualTo("no_harvest");
+        assertThat(llm.calls()).isEmpty();
     }
 }

@@ -65,10 +65,9 @@ public class GetTableQueriesTool implements ChatTool {
     }
 
     @Override
-    public ChatToolResult execute(JsonNode args) {
+    public ChatToolResult execute(JsonNode args, String datasource) {
         ChatToolArgs.TableRef t = ChatToolArgs.table(args);
         String column = ChatToolArgs.optText(args, "column");
-        String datasource = databases.activeName();
         if (documents.card(datasource, t.schema(), t.relation()).isEmpty()) {
             throw new ToolRefusal("No card for " + t.qualified() + ". Find tables with " + SearchTablesTool.NAME
                                   + " and use the names it returns.");

@@ -3,7 +3,6 @@ package com.rmrx.delvequery.chat.agent.tool;
 import com.rmrx.delvequery.document.DocumentStore;
 import com.rmrx.delvequery.document.Documents.TableCard;
 import com.rmrx.delvequery.metadata.agent.tool.ToolRefusal;
-import com.rmrx.delvequery.persistence.Databases;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -13,11 +12,9 @@ public class GetTableCardTool implements ChatTool {
 
     static final String NAME = "get_table_card";
 
-    private final Databases databases;
     private final DocumentStore documents;
 
-    public GetTableCardTool(Databases databases, DocumentStore documents) {
-        this.databases = databases;
+    public GetTableCardTool(DocumentStore documents) {
         this.documents = documents;
     }
 
@@ -51,9 +48,9 @@ public class GetTableCardTool implements ChatTool {
     }
 
     @Override
-    public ChatToolResult execute(JsonNode args) {
+    public ChatToolResult execute(JsonNode args, String datasource) {
         ChatToolArgs.TableRef t = ChatToolArgs.table(args);
-        return documents.card(databases.activeName(), t.schema(), t.relation())
+        return documents.card(datasource, t.schema(), t.relation())
                 .map(TableCard::card)
                 .map(ChatToolResult::text)
                 .orElseThrow(() -> new ToolRefusal("No card for " + t.qualified() + ". Find tables with "

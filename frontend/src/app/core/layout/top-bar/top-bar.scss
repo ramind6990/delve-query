@@ -2,14 +2,15 @@
   display: flex; align-items: center; gap: 16px; height: 52px; padding: 0 20px;
   background: var(--surface); border-bottom: 1px solid var(--border);
 }
-.brand { display: flex; align-items: center; gap: 6px; }
+.brand { flex: none; display: flex; align-items: center; gap: 6px; }
 .name { font-weight: 600; font-size: 15px; }
-select { width: 200px; }
-nav { display: flex; gap: 4px; }
+select { flex: 0 1 200px; min-width: 120px; }
+nav { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+nav a { flex: none; }
 nav a { padding: 6px 10px; border-radius: var(--radius); color: var(--text-secondary); display: inline-flex; align-items: center; gap: 4px; }
 nav a:hover { background: var(--surface-muted); text-decoration: none; }
 nav a.current { color: var(--text); background: var(--surface-muted); font-weight: 600; }
 .spacer { flex: 1; }
 nav a .count { padding: 0 6px; font-size: 11px; font-weight: 500; }
-.user { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
-button.small { display: inline-flex; align-items: center; gap: 4px; }
+.user { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+button.small { flex: none; display: inline-flex; align-items: center; gap: 4px; }

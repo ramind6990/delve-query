@@ -13,7 +13,7 @@ import net.sf.jsqlparser.JSQLParserException;
 import org.junit.jupiter.api.Test;
 
 /**
- * Parser output on a catalog shaped like {@code dev/sample-target.sql}, plus a {@code sales} schema that also has
+ * Parser output on a catalog shaped like the former dev shop fixture, plus a {@code sales} schema that also has
  * an {@code orders} table (unqualified names then resolve to {@code public}) and a {@code sales.quotes} table that
  * exists only there. References are rendered as short strings: {@code read public.orders},
  * {@code filter public.orders.status eq top}, {@code join inner public.customers.id = public.orders.customer_id #1},

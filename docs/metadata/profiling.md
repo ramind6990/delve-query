@@ -102,9 +102,9 @@ New vocabulary in `Vocabulary`: stage `profiling`; evidence types `table_sample`
 
 ## Verified
 
-[`backend/dev/sample-target.sql`](../../backend/dev/sample-target.sql) adds `profile_cases` (one column per case: patterns without hints, hints without patterns, a stray email, free text, Persian text, numbers with NaN and negatives, nested and dynamic JSON, arrays of emails, values over the 1000-char cut, an all-null column, …), a 120-column table, a partitioned table without partitions, a never-analyzed table, an unpopulated materialized view, and `"Profile Odd"` (spaces, case, quotes, a column named `s`).
+`sample-target.sql` (a former dev fixture, since removed) adds `profile_cases` (one column per case: patterns without hints, hints without patterns, a stray email, free text, Persian text, numbers with NaN and negatives, nested and dynamic JSON, arrays of emails, values over the 1000-char cut, an all-null column, …), a 120-column table, a partitioned table without partitions, a never-analyzed table, an unpopulated materialized view, and `"Profile Odd"` (spaces, case, quotes, a column named `s`).
 
-[`backend/dev/profiling-checks.sql`](../../backend/dev/profiling-checks.sql) runs 43 checks:
+`profiling-checks.sql` (a former dev fixture, since removed) runs 43 checks:
 - invariants: cited evidence exists in the same relation, one fact per subject and field, every column of a sampled relation has a profile and `pii` + `exposure`, shares in 0..1
 - **privacy**: PII columns are `shape_only`; a withheld column holds no values, examples, number range or prefix at any level; no sampled PII value (emails, phones, IPs, cards, IBANs, MACs, names, streets, free text) appears anywhere in profiling evidence or facts; masks keep no letters or digits
 - sampling methods, the wide-table cap, the error path, odd identifiers
