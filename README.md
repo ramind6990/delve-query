@@ -5,7 +5,7 @@ Ask a Postgres database business questions in plain language — "how many cats 
 
 Writing correct SQL over hundreds of cryptic tables needs more than the schema: which columns join, what a row means,
 what code `5` stands for. delve-query builds that knowledge **automatically from the database itself** (catalog,
-statistics, query history, a small sample), lets an LLM agent label every table and column, asks a human only when
+statistics, query history, a small sample), lets an LLM agent label every table and column, resolves unclear candidates for FK through history SQL and data sampling, asks a human only when
 something stays ambiguous, and then answers questions with read-only SQL.
 
 ## How it works
