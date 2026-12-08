@@ -23,6 +23,8 @@ const ICONS = {
   clock: [CIRCLE, 'M12 7v5l3 3'],
   circle: [CIRCLE],
   minus: ['M6 12h12'],
+  'arrow-up': ['M12 19V5', 'M5 12l7-7 7 7'],
+  trash: ['M4 7h16', 'M10 11v6', 'M14 11v6', 'M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12', 'M9 7V4h6v3'],
 } satisfies Record<string, string[]>;
 
 export type IconName = keyof typeof ICONS;

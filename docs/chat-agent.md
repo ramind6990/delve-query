@@ -57,7 +57,7 @@ Chat tools implement `ChatTool`, not `AgentTool`: the table agent's nodes take e
 
 ## Output and result
 
-`ChatOutput`: `answer` (for the user, in their language), `sql` (exactly as run; null when no SQL answers the question), `tables` (`schema.relation`), `assumptions` (reading of an ambiguous question, business definitions, default filters, weak joins).
+`ChatOutput`: `answer` (for the user, in their language; it states the business assumptions briefly, since the user sees only the answer and the SQL), `sql` (exactly as run; null when no SQL answers the question), `tables` (`schema.relation`), `assumptions` (reading of an ambiguous question, business definitions, default filters, weak joins; not shown in the UI, kept for follow-ups).
 
 `ChatAgent.ask(history, question, listener)` → `ChatResult` (`ask(question)` = no history, no listener). **History**: the session's earlier messages (`ChatTurn`), given after the system prompt as user / assistant messages; an answer is rendered with its SQL, tables and assumptions, so a follow-up can start from them (the prompt's "Earlier messages" paragraph says how). **Listener** (`ChatListener`): hears each tool call as it starts, with the tool's `activity` text ("Running query"). `ChatResult`: short run id (logs only), status (`done`, `budget_spent` with or without an output, `invalid_output`, `failed`), output, error, last violations, model calls, tool calls, corrections, prompt / cached / completion tokens, the first call's prompt tokens (context size), time, and the **trace** (step, tool, arguments, outcome `ok` / `refused` / `error` / `not_run` / `unknown_tool`, answer length, time, first line).
 

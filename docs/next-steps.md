@@ -10,14 +10,13 @@ The **batch flow over all tables** is built ([table-agent.md](metadata/table-age
 
 **Document Generation**, the flow's last step, is built ([knowledge-harvest.md](knowledge-harvest.md#step-4--document-generation-as-built)): for the tables the agent is finished with, code renders a table card and column blocks and embeds one short text per table and per column (pgvector, OpenAI `text-embedding-3-small`); `POST /api/documents` (202, then poll), fourth step `documents` in `GET /api/pipeline`. Clustering and business concepts are postponed.
 
-The **admin UI** has its first page ([frontend/README.md](../frontend/README.md)): Angular 21 with `@ngrx/signals`, the harvest flow page with the four steps across the top, a panel per step (stages, table list with tokens and cached tokens, run detail, documents), and the client-side loop that starts one item at a time, pauses while tables wait for answers, and survives a page reload. Questions, Knowledge and Chat are placeholders.
+The **admin UI** has its first page ([frontend/README.md](../frontend/README.md)): Angular 21 with `@ngrx/signals`, the harvest flow page with the four steps across the top, a panel per step (stages, table list with tokens and cached tokens, run detail, documents), and the client-side loop that starts one item at a time, pauses while tables wait for answers, and survives a page reload. The Questions, Knowledge and Chat pages followed.
 
 The **chat agent** is built as an agent only ([chat-agent.md](chat-agent.md)): one question in, a structured answer out, with five tools (`search_tables`, `get_table_card`, `get_table_columns`, `get_table_queries`, `run_sql` on the target, read-only and LIMIT-checked) and a tool trace per run. No API, UI, session or memory yet.
 
-The chat **session and WebSocket** are built on the backend ([chat-session.md](chat-session.md)): users (entity + role, no login), one session per user in the database with the earlier questions and answers as context, a context limit that warns and then clears the session, and `/api/chat/ws` streaming progress per tool call and the answer.
+The chat **session and WebSocket** are built on the backend ([chat-session.md](chat-session.md)): users (entity + role, no login), one session per user in the database with the earlier questions and answers as context, a limit of 20 questions that warns before the last one and then clears the session, and `/api/chat/ws` streaming progress per tool call and the answer.
 
-Next:
-1. **Chat page** in the UI over `/api/chat/ws`.
+The **Chat page** is built ([frontend/README.md](../frontend/README.md#the-chat-page)): a thread with a "› SQL" line under each answer, a progress line that erases and types word by word, a message box whose send button turns into a loader while a question runs, and corner notices for the near-limit warning and the clear.
 
 ## Decisions so far
 

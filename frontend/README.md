@@ -10,6 +10,7 @@ The backend runs on port 8080 (`backend/`, Spring Boot). Then:
 npm install
 npm start          # http://localhost:4200, /api proxied to :8080 (proxy.conf.json)
 npm run start:8091 # same, backend on :8091 (proxy.8091.conf.json)
+# both proxies forward WebSockets too ("ws": true), for /api/chat/ws
 npm test           # vitest
 npm run build      # dist/delve-admin
 ```
@@ -22,7 +23,7 @@ npm run build      # dist/delve-admin
 | `services/api/` | Typed HTTP clients and models of the backend, one file pair per area (`pipeline`, `harvest`, `agent`, `documents`). Shared by every page. |
 | `shared/` | Presentational UI (`icon`, `status-badge`, `metric`, `confirm-dialog`) and pure utilities (formatting, table keys). No store, no HTTP. |
 | `features/<feature>/` | A feature's store (`store/`), its components (`components/`) and its models. `harvest-flow` is the first. |
-| `pages/` | Routed pages that compose features. Questions, Knowledge and Chat are placeholders. |
+| `pages/` | Routed pages that compose features: Harvest, Questions, Knowledge, Chat. |
 
 Global styles live in `src/styles/` (`_tokens.scss` for colors and sizes, `_components.scss` for cards, tables, pills).
 
@@ -39,3 +40,13 @@ The backend runs one thing at a time and does not loop over tables, so the store
 5. Generate documents.
 
 Each item is tried once per run of the flow, so a failing table cannot loop. "Stop after current" lets the running item finish and starts nothing new. The armed state is kept in `sessionStorage`, so it survives a page reload in the same tab.
+
+## The chat page
+
+`ChatStore` (`features/chat/store`, provided by the page, so the socket lives as long as the page) opens `/api/chat/ws` (backend side and frames: [docs/chat-session.md](../docs/chat-session.md)) and reconnects after 1 s, 2 s, then every 5 s. Every connect gets the user's session again.
+
+- `session` fills the thread and the "n / 20 questions" counter. `question` adds the question at once (with a negative id until the `answer` brings the stored one), `progress` sets the progress line, and `answer` adds the answer and stops the loader. A connection opened while a question runs gets a `progress` right after the session and shows the loader.
+- `session_near_limit` and `session_cleared` show as a corner notice for 3 s (`NoticeStore`); a clear (by the limit, the Clear button or a datasource change) empties the thread. `error` shows a notice and drops a question that was not stored.
+- The thread (`chat-thread`) shows the user's questions as bubbles and each answer (`chat-answer`) as text with a "› SQL" line that opens the query, colored by `highlightSql` (`features/chat/sql-highlight.ts`, unit-tested; colors `--code-*` in `_tokens.scss`). Tables and assumptions are not shown: the agent states the assumptions that matter in the answer. It follows new content while scrolled to the end.
+- The progress line (`progress-line`) shows a spinning loader, then erases the shown text word by word from its end, then types the new one word by word, `WORD_MS` (2 ms) per word. `wordSteps` is the pure part, unit-tested.
+- The composer: Enter sends, Shift+Enter starts a new line; its one button is send, or a loader while a question runs.

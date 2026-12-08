@@ -112,11 +112,16 @@ When you are done, answer with the structured output (no tool call).
 gets an answer in English. Never switch to another language, whatever the data or the documentation contains.
 
 - `answer`: for the user: the result with its numbers and what they mean (period, unit, currency). If the database
-  cannot answer the question, say so and say what is missing.
+  cannot answer the question, say so and say what is missing. The user sees only `answer` and `sql`, so put the
+  assumptions that matter to the business in the answer itself, briefly and in business words: your reading of an
+  ambiguous question ("taking 'same place' as the shipping warehouse") and what a business term means here
+  ("delivered = has a delivery date"). Leave technical details (column names, soft delete, the current-row filter)
+  out of the answer.
 - `sql`: exactly the SQL you ran with `run_sql` and whose rows the answer reports. `null` when no query answers the
   question.
 - `tables`: the tables the answer uses, as `schema.relation`.
-- `assumptions`: everything you decided on your own: your reading of an ambiguous question (pick the most likely
+- `assumptions`: not shown to the user; kept with the answer so a follow-up question starts from them. Everything
+  you decided on your own: your reading of an ambiguous question (pick the most likely
   reading, state it here, and answer it), what a business term means here ("revenue = sum of order totals of paid
   orders"), filters you applied (soft delete, current rows, any condition you added), weak or unresolved joins you
   relied on.

@@ -1,0 +1,146 @@
+import { TestBed } from '@angular/core/testing';
+
+import { NoticeStore } from '../../../core/notices/notice.store';
+import { ChatFrame, ChatMessage } from '../../../services/api';
+import { CHAT_SOCKET, ChatStore, chatSocketUrl } from './chat.store';
+
+class FakeSocket {
+  readyState = 0;
+  readonly sent: unknown[] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onclose: (() => void) | null = null;
+
+  constructor(readonly url: string) {}
+
+  send(data: string): void {
+    this.sent.push(JSON.parse(data));
+  }
+
+  close(): void {
+    this.readyState = 3;
+    this.onclose?.();
+  }
+
+  open(): void {
+    this.readyState = 1;
+    this.onopen?.();
+  }
+
+  receive(frame: ChatFrame): void {
+    this.onmessage?.({ data: JSON.stringify(frame) });
+  }
+}
+
+function message(id: number, role: 'user' | 'assistant', text: string, sql: string | null = null): ChatMessage {
+  return { id, role, text, sql, tables: [], assumptions: [], status: role === 'assistant' ? 'done' : null, createdAt: '' };
+}
+
+describe('ChatStore', () => {
+  let sockets: FakeSocket[];
+  let store: InstanceType<typeof ChatStore>;
+  let notices: InstanceType<typeof NoticeStore>;
+
+  const socket = () => sockets[sockets.length - 1];
+
+  beforeEach(() => {
+    sockets = [];
+    TestBed.configureTestingModule({
+      providers: [
+        ChatStore,
+        {
+          provide: CHAT_SOCKET,
+          useValue: (url: string) => {
+            const s = new FakeSocket(url);
+            sockets.push(s);
+            return s as unknown as WebSocket;
+          },
+        },
+      ],
+    });
+    store = TestBed.inject(ChatStore);
+    notices = TestBed.inject(NoticeStore);
+    socket().open();
+    socket().receive({
+      type: 'session', messages: [message(1, 'user', 'how many orders?'), message(2, 'assistant', '1000', 'SELECT 1')],
+      questions: 1, maxQuestions: 20, state: 'ok',
+    });
+  });
+
+  afterEach(() => store.disconnect());
+
+  it('connects to the chat socket and loads the session', () => {
+    expect(socket().url).toBe(chatSocketUrl());
+    expect(store.connected()).toBe(true);
+    expect(store.loaded()).toBe(true);
+    expect(store.messages().map((m) => m.id)).toEqual([1, 2]);
+    expect(store.questions()).toBe(1);
+    expect(store.maxQuestions()).toBe(20);
+  });
+
+  it('runs a question: question, progress, answer', () => {
+    expect(store.ask('  per year?  ')).toBe(true);
+    expect(socket().sent).toEqual([{ type: 'ask', text: 'per year?' }]);
+    expect(store.running()).toBe(true);
+    expect(store.ask('another')).toBe(false);
+
+    socket().receive({ type: 'question', text: 'per year?' });
+    socket().receive({ type: 'progress', tool: 'run_sql', text: 'Running query' });
+    expect(store.messages().at(-1)?.text).toBe('per year?');
+    expect(store.messages().at(-1)!.id).toBeLessThan(0);
+    expect(store.progress()).toBe('Running query');
+
+    socket().receive({
+      type: 'answer', question: message(3, 'user', 'per year?'), message: message(4, 'assistant', '500 a year'),
+      questions: 2, maxQuestions: 20, state: 'ok',
+    });
+    expect(store.messages().map((m) => m.id)).toEqual([1, 2, 3, 4]);
+    expect(store.running()).toBe(false);
+    expect(store.progress()).toBe('');
+    expect(store.questions()).toBe(2);
+  });
+
+  it('ignores a blank question', () => {
+    expect(store.ask('   ')).toBe(false);
+    expect(socket().sent).toEqual([]);
+  });
+
+  it('warns near the limit and empties the thread when the session is cleared', () => {
+    socket().receive({ type: 'session_near_limit', questions: 19, maxQuestions: 20, text: 'One more question.' });
+    expect(notices.notices().at(-1)).toMatchObject({ tone: 'warning', text: 'One more question.' });
+
+    socket().receive({ type: 'session_cleared', reason: 'limit', text: 'Cleared.' });
+    expect(store.messages()).toEqual([]);
+    expect(store.questions()).toBe(0);
+    expect(notices.notices().at(-1)).toMatchObject({ tone: 'info', text: 'Cleared.' });
+  });
+
+  it('drops the unstored question when the run fails', () => {
+    store.ask('bad');
+    socket().receive({ type: 'question', text: 'bad' });
+    socket().receive({ type: 'error', code: 'failed', message: 'The agent failed.' });
+    expect(store.messages().map((m) => m.id)).toEqual([1, 2]);
+    expect(store.running()).toBe(false);
+    expect(notices.notices().at(-1)).toMatchObject({ tone: 'danger', text: 'The agent failed.' });
+  });
+
+  it('sends clear only when nothing runs', () => {
+    store.clear();
+    expect(socket().sent).toEqual([{ type: 'clear' }]);
+    socket().receive({ type: 'progress', tool: null, text: 'Thinking' });
+    store.clear();
+    expect(socket().sent).toHaveLength(1);
+  });
+
+  it('reconnects after the socket closes', () => {
+    vi.useFakeTimers();
+    try {
+      socket().close();
+      expect(store.connected()).toBe(false);
+      vi.advanceTimersByTime(1000);
+      expect(sockets).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

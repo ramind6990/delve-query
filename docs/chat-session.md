@@ -1,6 +1,6 @@
 # Chat session and WebSocket
 
-The backend side of the Chat page: users, one chat session per user, and the WebSocket the UI talks to. The agent itself is in [chat-agent.md](chat-agent.md).
+The backend side of the Chat page: users, one chat session per user, and the WebSocket the UI talks to. The agent itself is in [chat-agent.md](chat-agent.md); the page is in [frontend/README.md](../frontend/README.md#the-chat-page).
 
 ## Decisions (2026-12-08)
 
@@ -55,5 +55,4 @@ A connection opened while a question runs gets a `progress` "Thinking" after its
 ## Later
 
 - Login: `CurrentUser` from the handshake principal; roles enforced.
-- The UI (next step): the dev proxy needs `"ws": true` for `/api`.
 - Cancelling a running question.
