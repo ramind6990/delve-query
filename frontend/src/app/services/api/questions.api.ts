@@ -46,8 +46,11 @@ export class QuestionsApi {
     return this.http.get<QuestionDto[]>('/api/questions', { params }).pipe(map((list) => list.map(toQuestion)));
   }
 
-  /** All or nothing: a 400 carries the problems by question id, a 409 means a metadata harvest runs. */
-  answer(answers: AnswerInput[], answeredBy?: string): Observable<AnswersResponse> {
-    return this.http.post<AnswersResponse>('/api/questions/answers', { answeredBy, answers });
+  /**
+   * All or nothing: a 400 carries the problems by question id, a 409 means a metadata harvest runs. The answers are
+   * recorded as the logged-in user's.
+   */
+  answer(answers: AnswerInput[]): Observable<AnswersResponse> {
+    return this.http.post<AnswersResponse>('/api/questions/answers', { answers });
   }
 }

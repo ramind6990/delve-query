@@ -14,6 +14,8 @@ import java.util.concurrent.TimeUnit;
 
 import com.rmrx.delvequery.metadata.agent.ScriptedLlm;
 import com.rmrx.delvequery.persistence.Databases;
+import com.rmrx.delvequery.security.TokenService;
+import com.rmrx.delvequery.user.UserStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,11 +35,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The chat WebSocket end to end on a random port, with a scripted model and its own default user
+ * The chat WebSocket end to end on a random port, with a scripted model and its own staff user
  * ({@value #USERNAME}, deleted afterwards): session on connect, question → progress → answer, clear.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "delveq.agent.llm-retry.attempts=1", "delveq.users.default-username=" + ChatWebSocketDevDbTest.USERNAME})
+        "delveq.agent.llm-retry.attempts=1"})
 @EnabledIf("devDatabasesUp")
 class ChatWebSocketDevDbTest {
 
@@ -66,6 +68,8 @@ class ChatWebSocketDevDbTest {
     @Autowired ScriptedLlm llm;
     @Autowired Databases databases;
     @Autowired ObjectMapper json;
+    @Autowired TokenService tokens;
+    @Autowired UserStore users;
 
     final BlockingQueue<JsonNode> frames = new LinkedBlockingQueue<>();
     WebSocketSession socket;
@@ -74,8 +78,9 @@ class ChatWebSocketDevDbTest {
     void setUp() throws Exception {
         llm.reset();
         databases.app().update("DELETE FROM " + APP_USER + " WHERE username = :u", Map.of("u", USERNAME));
-        databases.app().update("INSERT INTO " + APP_USER + " (username, role) VALUES (:u, 'user')",
+        databases.app().update("INSERT INTO " + APP_USER + " (username, role) VALUES (:u, 'staff')",
                 Map.of("u", USERNAME));
+        String token = tokens.issue(users.byUsername(USERNAME).orElseThrow()).token();
         WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
         headers.setOrigin("http://localhost:4200");
         socket = new StandardWebSocketClient().execute(new TextWebSocketHandler() {
@@ -83,7 +88,8 @@ class ChatWebSocketDevDbTest {
             protected void handleTextMessage(WebSocketSession session, TextMessage message) {
                 frames.add(json.readTree(message.getPayload()));
             }
-        }, headers, java.net.URI.create("ws://localhost:" + port + ChatWebSocketConfig.PATH)).get(10, TimeUnit.SECONDS);
+        }, headers, java.net.URI.create("ws://localhost:" + port + ChatWebSocketConfig.PATH + "?access_token=" + token))
+                .get(10, TimeUnit.SECONDS);
     }
 
     @AfterEach

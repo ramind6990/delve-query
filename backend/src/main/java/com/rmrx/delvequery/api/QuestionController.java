@@ -1,5 +1,6 @@
 package com.rmrx.delvequery.api;
 
+import java.security.Principal;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,7 @@ import com.rmrx.delvequery.metadata.question.QuestionStore.Question;
 import com.rmrx.delvequery.metadata.question.TableState;
 import com.rmrx.delvequery.persistence.Databases;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
  * (the last open question answered makes a table {@code ready}).
  */
 @RestController
+@PreAuthorize("hasRole('ADMIN')")
 public class QuestionController {
 
     private final QuestionService service;
@@ -45,8 +48,8 @@ public class QuestionController {
         this.databases = databases;
     }
 
-    /** Request body of {@code POST /api/questions/answers}. */
-    public record AnswersRequest(String answeredBy, List<Answer> answers) {
+    /** Request body of {@code POST /api/questions/answers}; who answered is the logged-in user. */
+    public record AnswersRequest(List<Answer> answers) {
     }
 
     /** The answers stored, and the tables they are on as the batch flow now sees them. */
@@ -72,12 +75,12 @@ public class QuestionController {
     }
 
     @PostMapping("/api/questions/answers")
-    public AnswersResponse answer(@RequestBody AnswersRequest request) {
+    public AnswersResponse answer(@RequestBody AnswersRequest request, Principal principal) {
         if (lock.current().filter(b -> BatchLock.Busy.HARVEST.equals(b.kind())).isPresent()) {
             throw new IllegalStateException("A metadata harvest is running: answer when it is done.");
         }
         List<QuestionService.Answered> answered =
-                service.answer(request.answers() == null ? List.of() : request.answers(), request.answeredBy());
+                service.answer(request.answers() == null ? List.of() : request.answers(), principal.getName());
         String datasource = databases.activeName();
         Set<List<String>> touched = new LinkedHashSet<>();
         answered.forEach(a -> touched.add(List.of(a.schemaName(), a.relationName())));

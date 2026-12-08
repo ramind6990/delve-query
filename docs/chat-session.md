@@ -8,12 +8,12 @@ The backend side of the Chat page: users, one chat session per user, and the Web
 - The session is **cleared by code** once it holds `max-questions` questions (20), right after the answer to the last one (so the user still sees it), and the UI is told. When `warn-before` questions are left (1: after the 19th answer), the UI is told the session is nearly full ("one more question"). The user can clear it too. (A token-based limit was tried first and replaced by the question count, 2026-12-08: simpler for the user to follow.)
 - A turn keeps **answer + SQL + tables + assumptions**, never the tool calls.
 - Stored in the **database**.
-- **Users**: entity + role only; no login yet. Every connection acts as `delveq.users.default-username` (`admin`, seeded).
+- **Users**: entity + role. Since login (2026-12-08, [auth.md](auth.md)) a connection acts as the user of its token; ADMIN and STAFF may both chat.
 - **WebSocket** with JSON frames: a progress frame per tool call, then the answer.
 
 ## Users (`com.rmrx.delvequery.user`)
 
-`app_user (id, username, role admin|user)`, seeded with `admin`. `UserStore`, `Role`, `AppUser`. `CurrentUser.resolve(principal)` is the one place a login will plug in; today it returns the default user.
+`app_user (id, username, role admin|staff, password_hash)`, seeded with `admin` and `staff` (V10, V11). `UserStore`, `Role`, `AppUser`. `CurrentUser.resolve(principal)` maps the authenticated principal (the token's `sub`) to the user.
 
 ## Session (`com.rmrx.delvequery.chat.session`)
 
@@ -27,7 +27,7 @@ Tables (`V10__users_chat.sql`): `chat_session (user_id UNIQUE, datasource)` and 
 
 ## WebSocket (`com.rmrx.delvequery.chat.ws`)
 
-`/api/chat/ws` (`ChatWebSocketConfig`, plain WebSocket, no STOMP; allowed origins `delveq.chat.ws.allowed-origins`, localhost by default). `ChatWebSocketHandler`: every connection of a user (tabs) gets every frame of the user's session; questions run on a virtual thread; sends go through `ConcurrentWebSocketSessionDecorator`.
+`/api/chat/ws` (`ChatWebSocketConfig`, plain WebSocket, no STOMP; allowed origins `delveq.chat.ws.allowed-origins`, localhost by default). The handshake needs a token as `?access_token=<jwt>` (a browser cannot set headers on it; the query parameter is accepted on this path only) and is refused with 401 without one. An open socket is not closed when its token expires; the next connect needs a new one. `ChatWebSocketHandler`: every connection of a user (tabs) gets every frame of the user's session; questions run on a virtual thread; sends go through `ConcurrentWebSocketSessionDecorator`.
 
 | Direction | `type` | Fields |
 |---|---|---|
@@ -45,14 +45,13 @@ A connection opened while a question runs gets a `progress` "Thinking" after its
 
 ## Config
 
-`delveq.users.default-username`; `delveq.chat.session.{max-questions: 20, warn-before: 1}`; `delveq.chat.ws.allowed-origins`.
+`delveq.chat.session.{max-questions: 20, warn-before: 1}`; `delveq.chat.ws.allowed-origins`.
 
 ## Tests
 
 - `ChatSessionServiceDevDbTest` (dev application database, scripted model, own user): turns stored and sent back as history; near limit then cleared; failed run stores nothing; one question at a time; empty question; datasource change.
-- `ChatWebSocketDevDbTest` (random port, scripted model, own default user): `session` on connect; `question` → `progress` (Thinking, tool) → `answer`; `clear`; bad frames.
+- `ChatWebSocketDevDbTest` (random port, scripted model, own staff user and token): `session` on connect; `question` → `progress` (Thinking, tool) → `answer`; `clear`; bad frames.
 
 ## Later
 
-- Login: `CurrentUser` from the handshake principal; roles enforced.
 - Cancelling a running question.

@@ -1,32 +1,54 @@
 <div class="brand">
   <app-icon name="database" [size]="18" />
   <span class="name">delve-query</span>
-  <span class="muted">admin</span>
 </div>
 
-<select aria-label="Datasource">
-  @for (ds of datasources(); track ds) {
-    <option [value]="ds">{{ ds }}</option>
-  } @empty {
-    <option>…</option>
-  }
-</select>
+@if (flow) {
+  <select aria-label="Datasource">
+    @for (ds of datasources(); track ds) {
+      <option [value]="ds">{{ ds }}</option>
+    } @empty {
+      <option>…</option>
+    }
+  </select>
+}
 
 <nav>
-  <a routerLink="/harvest" routerLinkActive="current">Harvest</a>
-  <a routerLink="/questions" routerLinkActive="current">Questions
-    @if (openQuestions()) {
-      <span class="pill tone-warning count">{{ openQuestions() }}</span>
+  @if (flow) {
+    <a routerLink="/harvest" routerLinkActive="current">Harvest</a>
+    <a routerLink="/questions" routerLinkActive="current">Questions
+      @if (openQuestions()) {
+        <span class="pill tone-warning count">{{ openQuestions() }}</span>
+      }
+    </a>
+    <a routerLink="/knowledge" routerLinkActive="current">Knowledge</a>
+    @if (mapReady()) {
+      <a routerLink="/data-map" routerLinkActive="current">Data map</a>
     }
-  </a>
-  <a routerLink="/knowledge" routerLinkActive="current">Knowledge</a>
-  <a routerLink="/chat" routerLinkActive="current">Chat <app-icon name="external" [size]="12" /></a>
+  }
+  @if (!onChat()) {
+    <a routerLink="/chat">Chat <app-icon name="external" [size]="12" /></a>
+  }
 </nav>
 
 <span class="spacer"></span>
 
-@if (!flow.connected()) {
-  <span class="pill tone-danger">backend offline</span>
-} @else if (busyText()) {
-  <span class="pill tone-accent"><app-icon name="loader" [size]="12" /> {{ busyText() }}</span>
+@if (flow) {
+  @if (!flow.connected()) {
+    <span class="pill tone-danger">backend offline</span>
+  } @else if (busyText()) {
+    <span class="pill tone-accent"><app-icon name="loader" [size]="12" /> {{ busyText() }}</span>
+  }
+}
+
+@if (auth.user(); as user) {
+  <span class="user">
+    <span class="muted">{{ user.username }}</span>
+    <span class="pill" [class.tone-accent]="user.role === 'ADMIN'" [class.tone-success]="user.role === 'STAFF'">
+      {{ user.role }}
+    </span>
+  </span>
+  <button type="button" class="small" (click)="auth.logout()">
+    <app-icon name="logout" [size]="12" /> Log out
+  </button>
 }

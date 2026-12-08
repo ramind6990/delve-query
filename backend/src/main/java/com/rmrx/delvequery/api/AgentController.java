@@ -7,6 +7,7 @@ import com.rmrx.delvequery.metadata.batch.AgentRunner;
 import com.rmrx.delvequery.metadata.knowledge.Vocabulary.RunMode;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
  * harvest is done.
  */
 @RestController
+@PreAuthorize("hasRole('ADMIN')")
 @RequestMapping("/api/agent")
 public class AgentController {
 

@@ -8,6 +8,7 @@ import com.rmrx.delvequery.metadata.batch.HarvestRunner;
 import com.rmrx.delvequery.persistence.Databases;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
  * makes every question stale. 409 when something else runs or the target misses a prerequisite.
  */
 @RestController
+@PreAuthorize("hasRole('ADMIN')")
 @RequestMapping("/api/harvest")
 public class HarvestController {
 

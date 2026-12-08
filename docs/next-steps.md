@@ -14,9 +14,13 @@ The **admin UI** has its first page ([frontend/README.md](../frontend/README.md)
 
 The **chat agent** is built as an agent only ([chat-agent.md](chat-agent.md)): one question in, a structured answer out, with five tools (`search_tables`, `get_table_card`, `get_table_columns`, `get_table_queries`, `run_sql` on the target, read-only and LIMIT-checked) and a tool trace per run. No API, UI, session or memory yet.
 
-The chat **session and WebSocket** are built on the backend ([chat-session.md](chat-session.md)): users (entity + role, no login), one session per user in the database with the earlier questions and answers as context, a limit of 20 questions that warns before the last one and then clears the session, and `/api/chat/ws` streaming progress per tool call and the answer.
+The chat **session and WebSocket** are built on the backend ([chat-session.md](chat-session.md)): users (entity + role), one session per user in the database with the earlier questions and answers as context, a limit of 20 questions that warns before the last one and then clears the session, and `/api/chat/ws` streaming progress per tool call and the answer.
 
 The **Chat page** is built ([frontend/README.md](../frontend/README.md#the-chat-page)): a thread with a "› SQL" line under each answer, a progress line that erases and types word by word, a message box whose send button turns into a loader while a question runs, and corner notices for the near-limit warning and the clear.
+
+**Login and roles** are built ([auth.md](auth.md)): a login page, an 8-hour JWT issued by `POST /api/auth/login` and checked by Spring Security's resource server, `GET /api/auth/me` to restore the session, two roles — STAFF (chat only) and ADMIN (everything) — checked with `@PreAuthorize` on the backend and route guards on the frontend. Seeded users: admin/admin and staff/staff.
+
+The **Data map** page is built ([data-map.md](data-map.md)): ADMIN only, shown once the metadata harvest of the active datasource is done; `GET /api/graph` serves tables and edges, and the frontend draws them with Cytoscape — hubs and lookups in their own lanes, the rest grouped by Louvain communities, with a Groups view from 80 tables on.
 
 ## Decisions so far
 

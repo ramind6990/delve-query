@@ -11,3 +11,5 @@ nav a:hover { background: var(--surface-muted); text-decoration: none; }
 nav a.current { color: var(--text); background: var(--surface-muted); font-weight: 600; }
 .spacer { flex: 1; }
 nav a .count { padding: 0 6px; font-size: 11px; font-weight: 500; }
+.user { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+button.small { display: inline-flex; align-items: center; gap: 4px; }

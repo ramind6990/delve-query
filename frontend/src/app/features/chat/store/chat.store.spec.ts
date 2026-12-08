@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
+import { AuthStore } from '../../../auth';
 import { NoticeStore } from '../../../core/notices/notice.store';
 import { ChatFrame, ChatMessage } from '../../../services/api';
 import { CHAT_SOCKET, ChatStore, chatSocketUrl } from './chat.store';
@@ -40,14 +41,17 @@ describe('ChatStore', () => {
   let sockets: FakeSocket[];
   let store: InstanceType<typeof ChatStore>;
   let notices: InstanceType<typeof NoticeStore>;
+  let auth: { token: () => string | null; isExpired: () => boolean; logout: ReturnType<typeof vi.fn> };
 
   const socket = () => sockets[sockets.length - 1];
 
   beforeEach(() => {
     sockets = [];
+    auth = { token: () => 'tok en', isExpired: () => false, logout: vi.fn() };
     TestBed.configureTestingModule({
       providers: [
         ChatStore,
+        { provide: AuthStore, useValue: auth },
         {
           provide: CHAT_SOCKET,
           useValue: (url: string) => {
@@ -70,7 +74,8 @@ describe('ChatStore', () => {
   afterEach(() => store.disconnect());
 
   it('connects to the chat socket and loads the session', () => {
-    expect(socket().url).toBe(chatSocketUrl());
+    expect(socket().url).toBe(chatSocketUrl('tok en'));
+    expect(socket().url).toMatch(/\/api\/chat\/ws\?access_token=tok%20en$/);
     expect(store.connected()).toBe(true);
     expect(store.loaded()).toBe(true);
     expect(store.messages().map((m) => m.id)).toEqual([1, 2]);
@@ -139,6 +144,19 @@ describe('ChatStore', () => {
       expect(store.connected()).toBe(false);
       vi.advanceTimersByTime(1000);
       expect(sockets).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('logs out instead of reconnecting once the token expired', () => {
+    vi.useFakeTimers();
+    try {
+      auth.isExpired = () => true;
+      socket().close();
+      vi.advanceTimersByTime(1000);
+      expect(sockets).toHaveLength(1);
+      expect(auth.logout).toHaveBeenCalledWith('expired');
     } finally {
       vi.useRealTimers();
     }

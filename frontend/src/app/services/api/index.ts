@@ -3,6 +3,8 @@ export * from './agent.models';
 export * from './chat.models';
 export * from './documents.api';
 export * from './documents.models';
+export * from './graph.api';
+export * from './graph.models';
 export * from './harvest.api';
 export * from './harvest.models';
 export * from './knowledge.api';

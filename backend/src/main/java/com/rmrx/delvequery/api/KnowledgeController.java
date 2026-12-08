@@ -13,6 +13,7 @@ import com.rmrx.delvequery.metadata.knowledge.KnowledgeStore.KnowledgeTable;
 import com.rmrx.delvequery.metadata.knowledge.KnowledgeStore.TableFacts;
 import com.rmrx.delvequery.persistence.Databases;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
  * evidence behind them as one-line summaries, and one evidence row in full with the facts and edges citing it.
  */
 @RestController
+@PreAuthorize("hasRole('ADMIN')")
 @RequestMapping("/api/knowledge")
 public class KnowledgeController {
 

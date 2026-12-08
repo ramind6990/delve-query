@@ -19,6 +19,10 @@
     "@angular/platform-browser": "^21.2.0",
     "@angular/router": "^21.2.0",
     "@ngrx/signals": "^21.1.1",
+    "cytoscape": "^3.33.1",
+    "cytoscape-fcose": "^2.2.0",
+    "graphology": "^0.26.0",
+    "graphology-communities-louvain": "^2.0.2",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },

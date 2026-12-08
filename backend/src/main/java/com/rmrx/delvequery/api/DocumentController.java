@@ -8,6 +8,7 @@ import com.rmrx.delvequery.metadata.batch.DocumentRunStore.DocumentRun;
 import com.rmrx.delvequery.persistence.Databases;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
  * replaces the datasource's cards and search documents. 409 when something else runs or no table is finished.
  */
 @RestController
+@PreAuthorize("hasRole('ADMIN')")
 @RequestMapping("/api/documents")
 public class DocumentController {
 

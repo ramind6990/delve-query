@@ -79,7 +79,7 @@ class ChatSessionServiceDevDbTest {
     void setUp() {
         llm.reset();
         databases.app().update("DELETE FROM " + APP_USER + " WHERE username = :u", Map.of("u", USERNAME));
-        databases.app().update("INSERT INTO " + APP_USER + " (username, role) VALUES (:u, 'user')",
+        databases.app().update("INSERT INTO " + APP_USER + " (username, role) VALUES (:u, 'staff')",
                 Map.of("u", USERNAME));
         user = users.byUsername(USERNAME).orElseThrow();
     }

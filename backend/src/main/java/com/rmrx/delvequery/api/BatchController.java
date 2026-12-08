@@ -10,6 +10,7 @@ import com.rmrx.delvequery.metadata.batch.BatchTables;
 import com.rmrx.delvequery.metadata.batch.BatchTables.BatchTable;
 import com.rmrx.delvequery.persistence.Databases;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,6 +25,7 @@ import tools.jackson.databind.ObjectMapper;
  * Starting work: {@code POST /api/harvest} and {@code POST /api/agent/tables/{schema}/{relation}/run}.
  */
 @RestController
+@PreAuthorize("hasRole('ADMIN')")
 public class BatchController {
 
     /** An agent run with its JSON fields parsed, and its table as the batch flow sees it now. */

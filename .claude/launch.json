@@ -23,6 +23,20 @@
         "start:8091"
       ],
       "port": 4200
+    },
+    {
+      "name": "frontend-4300",
+      "runtimeExecutable": "npm.cmd",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "start:8091",
+        "--",
+        "--port",
+        "4300"
+      ],
+      "port": 4300
     }
   ]
 }

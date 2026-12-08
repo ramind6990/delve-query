@@ -14,14 +14,18 @@ import com.rmrx.delvequery.api.KnowledgeController.EvidenceItem;
 import com.rmrx.delvequery.metadata.knowledge.KnowledgeStore.FactRow;
 import com.rmrx.delvequery.metadata.knowledge.KnowledgeStore.KnowledgeTable;
 import com.rmrx.delvequery.metadata.knowledge.KnowledgeStore.TableFacts;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
  * The Knowledge endpoints against the harvested dev database (app :5440, table {@code orders}). Read-only.
- * Skipped when the dev database is not running.
+ * Calls the controller as an ADMIN (its methods are admin-only). Skipped when the dev database is not running.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @EnabledIf("devDatabaseUp")
@@ -36,6 +40,16 @@ class KnowledgeDevDbTest {
     }
 
     @Autowired KnowledgeController controller;
+
+    @BeforeEach
+    void asAdmin() {
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("admin", null, "ROLE_ADMIN"));
+    }
+
+    @AfterEach
+    void clearAuthentication() {
+        SecurityContextHolder.clearContext();
+    }
 
     @Test
     void listsTablesWithCounts() {

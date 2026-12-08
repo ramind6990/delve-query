@@ -50,7 +50,7 @@ select {
 .secondary { color: var(--text-secondary); }
 .num { font-variant-numeric: tabular-nums; text-align: right; }
 
-input[type='text'], textarea {
+input[type='text'], input[type='password'], textarea {
   font: inherit;
   width: 100%;
   padding: 6px 10px;
@@ -59,7 +59,7 @@ input[type='text'], textarea {
   background: var(--surface);
   color: var(--text);
 }
-input[type='text'] { height: 32px; }
+input[type='text'], input[type='password'] { height: 32px; }
 textarea { resize: vertical; min-height: 64px; line-height: 1.45; }
-input[type='text']:focus, textarea:focus { outline: 2px solid var(--accent-bg); border-color: var(--accent); }
+input[type='text']:focus, input[type='password']:focus, textarea:focus { outline: 2px solid var(--accent-bg); border-color: var(--accent); }
 button:disabled { opacity: 0.55; cursor: default; }

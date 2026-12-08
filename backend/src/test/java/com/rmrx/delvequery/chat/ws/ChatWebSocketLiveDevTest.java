@@ -13,6 +13,8 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import com.rmrx.delvequery.persistence.Databases;
+import com.rmrx.delvequery.security.TokenService;
+import com.rmrx.delvequery.user.UserStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
@@ -30,11 +32,10 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * One question over the chat WebSocket with the real model, printing every frame with its time. Not part of the
  * build: runs only with {@code DELVEQ_CHAT_LIVE=1} (and the dev databases up); the question comes from
- * {@code DELVEQ_CHAT_QUESTION}. Uses its own default user ({@value #USERNAME}), deleted afterwards with its session.
+ * {@code DELVEQ_CHAT_QUESTION}. Uses its own staff user ({@value #USERNAME}), deleted afterwards with its session.
  * The model's tokens per step are in the log ("Chat ... step N").
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties =
-        "delveq.users.default-username=" + ChatWebSocketLiveDevTest.USERNAME)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @EnabledIf("enabled")
 class ChatWebSocketLiveDevTest {
 
@@ -58,6 +59,8 @@ class ChatWebSocketLiveDevTest {
     @LocalServerPort int port;
     @Autowired Databases databases;
     @Autowired ObjectMapper json;
+    @Autowired TokenService tokens;
+    @Autowired UserStore users;
 
     final BlockingQueue<JsonNode> frames = new LinkedBlockingQueue<>();
     WebSocketSession socket;
@@ -73,8 +76,9 @@ class ChatWebSocketLiveDevTest {
     @Test
     void askOneQuestion() throws Exception {
         databases.app().update("DELETE FROM " + APP_USER + " WHERE username = :u", Map.of("u", USERNAME));
-        databases.app().update("INSERT INTO " + APP_USER + " (username, role) VALUES (:u, 'user')",
+        databases.app().update("INSERT INTO " + APP_USER + " (username, role) VALUES (:u, 'staff')",
                 Map.of("u", USERNAME));
+        String token = tokens.issue(users.byUsername(USERNAME).orElseThrow()).token();
         String question = System.getenv().getOrDefault("DELVEQ_CHAT_QUESTION", DEFAULT_QUESTION);
 
         WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
@@ -84,7 +88,8 @@ class ChatWebSocketLiveDevTest {
             protected void handleTextMessage(WebSocketSession session, TextMessage message) {
                 frames.add(json.readTree(message.getPayload()));
             }
-        }, headers, URI.create("ws://localhost:" + port + ChatWebSocketConfig.PATH)).get(10, TimeUnit.SECONDS);
+        }, headers, URI.create("ws://localhost:" + port + ChatWebSocketConfig.PATH + "?access_token=" + token))
+                .get(10, TimeUnit.SECONDS);
 
         print(0, frames.poll(10, TimeUnit.SECONDS));
         long start = System.nanoTime();

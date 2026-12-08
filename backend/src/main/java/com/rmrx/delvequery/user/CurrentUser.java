@@ -2,27 +2,29 @@ package com.rmrx.delvequery.user;
 
 import java.security.Principal;
 
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.stereotype.Component;
 
 /**
- * Who is calling. There is no login yet, so everyone is the configured default user
- * ({@code delveq.users.default-username}); once authentication exists, the principal decides here, and only here.
+ * Who is calling: the user named by the authenticated principal (the token's {@code sub}). The one place that maps a
+ * principal to an {@link AppUser}.
  */
 @Component
 public class CurrentUser {
 
     private final UserStore users;
-    private final UserProperties props;
 
-    public CurrentUser(UserStore users, UserProperties props) {
+    public CurrentUser(UserStore users) {
         this.users = users;
-        this.props = props;
     }
 
-    /** @param principal the authenticated principal; ignored until there is a login */
+    /** @param principal the authenticated principal (a JWT authentication); never null behind the filter chain */
     public AppUser resolve(Principal principal) {
-        return users.byUsername(props.defaultUsername())
-                .orElseThrow(() -> new IllegalStateException("The default user '" + props.defaultUsername()
-                                                             + "' does not exist in app_user"));
+        if (principal == null) {
+            throw new InsufficientAuthenticationException("Not logged in.");
+        }
+        return users.byUsername(principal.getName())
+                .orElseThrow(() -> new InsufficientAuthenticationException(
+                        "The user '" + principal.getName() + "' no longer exists."));
     }
 }

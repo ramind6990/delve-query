@@ -2,7 +2,7 @@ spring:
   application:
     name: delve-query
   config:
-    # local secrets and model choice (OPENAI_API_KEY, DELVEQ_AGENT_MODEL, AI_REASONING_EFFORT), gitignored;
+    # local secrets and model choice (OPENAI_API_KEY, DELVEQ_JWT_SECRET, DELVEQ_AGENT_MODEL, AI_REASONING_EFFORT), gitignored;
     # ../.env when started from backend/, .env when started from the repository root
     import: optional:file:../.env[.properties],optional:file:.env[.properties]
   datasource:
@@ -71,9 +71,11 @@ delveq:
   # Document Generation (cards + search documents)
   document:
     embedding-batch-size: 100
-  # users: no login yet, every connection acts as this user
-  users:
-    default-username: admin
+  # login: HS256 JWTs issued by POST /api/auth/login, checked on every /api call (and the chat socket's handshake)
+  security:
+    jwt-secret: ${DELVEQ_JWT_SECRET:}   # >= 32 bytes; blank = a random key per start (tokens die on restart)
+    token-ttl: 8h
+    issuer: delve-query
   # chat agent: answers one question (own budget, separate from the table agent's; model settings are shared)
   chat:
     # one session per user: cleared right after the answer to its max-questions-th question

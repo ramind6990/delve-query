@@ -1,6 +1,7 @@
 import { InjectionToken, computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withState } from '@ngrx/signals';
 
+import { AuthStore } from '../../../auth';
 import { NoticeStore } from '../../../core/notices/notice.store';
 import { CHAT_WS_PATH, ChatFrame, ChatMessage, ChatRequest } from '../../../services/api';
 
@@ -16,8 +17,10 @@ const RECONNECT_MS = [1000, 2000, 5000];
 export const CHAT_NOTICE_MS = 3000;
 const OPEN = 1;
 
-export function chatSocketUrl(loc: Pick<Location, 'protocol' | 'host'> = location): string {
-  return `${loc.protocol === 'https:' ? 'wss' : 'ws'}://${loc.host}${CHAT_WS_PATH}`;
+/** The socket's URL; the token goes in the query, since a browser cannot set headers on a WebSocket handshake. */
+export function chatSocketUrl(token: string | null, loc: Pick<Location, 'protocol' | 'host'> = location): string {
+  const base = `${loc.protocol === 'https:' ? 'wss' : 'ws'}://${loc.host}${CHAT_WS_PATH}`;
+  return token ? `${base}?access_token=${encodeURIComponent(token)}` : base;
 }
 
 interface ChatViewState {
@@ -58,7 +61,7 @@ const stored = (messages: ChatMessage[]) => messages.filter((m) => m.id > 0);
 /**
  * The chat page's connection to `/api/chat/ws`: the user's one session, the question being answered and its
  * progress. Provided by the page, so the socket lives as long as the page. Reconnects by itself; every connect gets
- * the session again.
+ * the session again. A connect with an expired token logs the user out instead.
  */
 export const ChatStore = signalStore(
   withState(initialState),
@@ -68,6 +71,7 @@ export const ChatStore = signalStore(
   withMethods((store) => {
     const notices = inject(NoticeStore);
     const openSocket = inject(CHAT_SOCKET);
+    const auth = inject(AuthStore);
     let socket: WebSocket | null = null;
     let retries = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -113,7 +117,12 @@ export const ChatStore = signalStore(
     const connect = (): void => {
       stopped = false;
       clearTimeout(timer);
-      const ws = openSocket(chatSocketUrl());
+      if (auth.isExpired()) {
+        stopped = true;
+        auth.logout('expired');
+        return;
+      }
+      const ws = openSocket(chatSocketUrl(auth.token()));
       socket = ws;
       ws.onopen = () => {
         if (socket !== ws) return;

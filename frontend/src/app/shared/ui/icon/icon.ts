@@ -25,6 +25,8 @@ const ICONS = {
   minus: ['M6 12h12'],
   'arrow-up': ['M12 19V5', 'M5 12l7-7 7 7'],
   trash: ['M4 7h16', 'M10 11v6', 'M14 11v6', 'M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12', 'M9 7V4h6v3'],
+  login: ['M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3', 'M3 12h12', 'M11 8l4 4-4 4'],
+  logout: ['M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3', 'M9 12h12', 'M17 8l4 4-4 4'],
 } satisfies Record<string, string[]>;
 
 export type IconName = keyof typeof ICONS;
